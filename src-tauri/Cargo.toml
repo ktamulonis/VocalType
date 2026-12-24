@@ -7,7 +7,7 @@ rust-version="1.91"
 tauri-build="2"
 cc="1"
 [dependencies]
-tauri={version="2",features=["tray-icon","macos-private-api"]}
+tauri={version="2",features=["tray-icon"]}
 tauri-plugin-global-shortcut="2"
 cpal="0.16"
 whisper-rs={version="0.16",features=["metal"]}
