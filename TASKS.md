@@ -1,0 +1,12 @@
+# Delivery checklist
+- [x] 0 Inspect empty remote and ARM64 Mac, preserve original specification.
+- [ ] 0 Exercise fixed Unicode shortcut and focus probes on macOS and native KDE Wayland.
+- [ ] 0 Link both engines, test CPU and Metal with pinned weights, verify unload and isolation.
+- [ ] 1 Ship shell, shortcuts, menu, status, preferences and CI on both desktops.
+- [ ] 2 Verify offline microphone to editor, silence, cancellation and recovery on both.
+- [ ] 3 Validate Qwen cleanup and multilingual invariants with raw fallback.
+- [ ] 4 Test opt-in context, exclusions and adversarial input.
+- [ ] 5 Benchmark warm chunks and complete verified model wizard.
+- [ ] 6 Pass PLAN section 18 on clean DMG and RPM installs before release.
+- [ ] 7 Test Windows adapter and installer on real hardware.
+- [ ] 8 Assess other desktops separately.
