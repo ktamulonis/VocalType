@@ -17,7 +17,7 @@ unsafe extern "C" {
     fn trusted(prompt: bool) -> bool;
     fn microphone(prompt: bool) -> bool;
     fn capture() -> bool;
-    fn commit_text(s: *const c_char) -> bool;
+    fn commit_text(s: *const c_char) -> i32;
     fn indicator(level: i32);
 }
 #[derive(Default, PartialEq, Clone, Copy, serde::Serialize)]
@@ -199,7 +199,7 @@ fn session(
     unsafe { indicator(-2) }
     speech::recognize(ctx, &pcm)
 }
-fn finish(s: &mut Status, result: speech::Result<String>, insert: impl FnOnce(&str) -> bool) {
+fn finish(s: &mut Status, result: speech::Result<String>, insert: impl FnOnce(&str) -> i32) {
     if s.phase == Phase::Idle {
         return;
     }
@@ -208,12 +208,28 @@ fn finish(s: &mut Status, result: speech::Result<String>, insert: impl FnOnce(&s
     } else {
         match result {
             Err(e) => e,
-            Ok(text) if !text.chars().any(char::is_control) && insert(&text) => {
-                "Inserted into TextEdit."
-            }
             Ok(text) => {
-                s.result = text;
-                "Review before copying. Check the destination for any partial edit."
+                let outcome = if text
+                    .chars()
+                    .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+                {
+                    5
+                } else {
+                    insert(&text)
+                };
+                if outcome != 1 {
+                    s.result = text;
+                }
+                match outcome {
+                    1 => "Inserted into TextEdit.",
+                    2 => "Typing sent to Codex. Check the draft before sending.",
+                    3 => "Insertion may be partial. Check the destination before copying.",
+                    4 => "Preview ready. Use a shortcut in the destination to dictate directly.",
+                    5 => "Multiple lines or control characters. Review before copying.",
+                    _ => {
+                        "No verified destination. Check focus, Accessibility and Terminal automation access."
+                    }
+                }
             }
         }
     };
@@ -240,8 +256,11 @@ fn worker(control: Control, rx: mpsc::Receiver<Mode>, path: std::path::PathBuf) 
         unsafe { indicator(-1) }
         let mut s = control.status.lock().unwrap();
         finish(&mut s, result, |text| {
-            mode != Mode::Preview
-                && CString::new(text).is_ok_and(|t| unsafe { commit_text(t.as_ptr()) })
+            if mode == Mode::Preview {
+                4
+            } else {
+                CString::new(text).map_or(0, |t| unsafe { commit_text(t.as_ptr()) })
+            }
         });
         unsafe { commit_text(std::ptr::null()) };
     }
@@ -356,8 +375,20 @@ mod tests {
             phase: Phase::Processing,
             ..Default::default()
         };
-        finish(&mut s, Ok("Café".into()), |_| false);
+        finish(&mut s, Ok("Café".into()), |_| 0);
         assert_eq!(s.result, "Café");
+    }
+    #[test]
+    fn terminal_keeps_recovery_and_never_retries() {
+        for outcome in [2, 3] {
+            let mut s = Status {
+                phase: Phase::Processing,
+                ..Default::default()
+            };
+            finish(&mut s, Ok("draft".into()), |_| outcome);
+            finish(&mut s, Ok("again".into()), |_| panic!());
+            assert_eq!(s.result, "draft");
+        }
     }
     #[test]
     fn controls() {
@@ -365,6 +396,10 @@ mod tests {
             phase: Phase::Processing,
             ..Default::default()
         };
-        finish(&mut s, Ok("a\rb".into()), |_| panic!());
+        for text in ["a\rb", "a\nb", "\u{1b}", "a\u{2028}b", "\u{2029}"] {
+            s.phase = Phase::Processing;
+            finish(&mut s, Ok(text.into()), |_| panic!());
+            assert_eq!(s.result, text);
+        }
     }
 }

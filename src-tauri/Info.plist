@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
+<key>NSAppleEventsUsageDescription</key><string>VocalType checks the active Terminal tab to restrict single-line typing to Codex. It does not read terminal text.</string>
 <key>NSMicrophoneUsageDescription</key><string>VocalType records your voice only when you start dictation. Speech is transcribed on this Mac.</string>
 </dict></plist>

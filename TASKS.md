@@ -18,3 +18,6 @@
 - [ ] Run README live TextEdit probe, denied permissions and microphone matrix.
 - [ ] Validate device changes, noise, resampling quality and cancellation latency.
 - [ ] Add configurable chords, app-specific adapters and guarded recovery tests.
+- [x] User verified microphone preview. Reproduced the TextEdit-only restriction in code.
+- [x] Verify foreground check on Apple Terminal with Codex and missing tty.
+- [ ] Live Codex test with Automation allowed and denied. Verify accented text, long single lines, switched tabs, secure input, ordinary shell exclusion, no Return and no clipboard mutation.

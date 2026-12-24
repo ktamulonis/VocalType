@@ -39,11 +39,24 @@ ad hoc signing and has no notarization.
 
 ## Safety and limitations
 
-Only a writable TextEdit text area qualifies. The adapter checks application,
+TextEdit requires a writable document area. The adapter checks application,
 window, field, range and character count twice and sets selected text once.
 Same-length edits and changes between validation and mutation can escape
-detection. Check the document before copying a result. No synthetic keystrokes
-or automatic paste. Other applications use manual recovery. Use only in
+detection. Check the document before copying a result. TextEdit uses no synthetic keystrokes.
+
+For Codex in Apple Terminal, focus the draft and use Control + Option + D.
+Allow Automation access to Terminal when prompted, then retry if needed.
+VocalType queries the selected tab’s tty, checks the foreground process
+group leader is named codex under your account and checks for secure input.
+It sends a single line as PID-directed Unicode key events in small chunks,
+rechecking the same Terminal field, window, tty and Codex PID each time.
+It never sends Return and leaves the clipboard alone. The result stays
+available in VT because event delivery is unconfirmed. Verify the draft
+before sending. Do not move the cursor or change modes during dictation.
+Terminal does not expose the Codex draft caret or distinguish prompt modes.
+The process name check is not an authentication mechanism and there is a
+race between focus checks and event handling. Avoid sensitive sessions.
+Plain shells, other terminal emulators and other apps use manual recovery. Use only in
 non-sensitive fields. No surrounding text is read. There is no cleanup,
 configurable binding, full VAD, model wizard or device selector yet.
 The energy gate can miss quiet speech or admit noise. Cancellation during

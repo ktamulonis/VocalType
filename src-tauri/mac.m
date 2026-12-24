@@ -17,10 +17,11 @@ static id attr(id obj, NSString *key) {
     if (!obj || AXUIElementCopyAttributeValue((__bridge AXUIElementRef)obj, (__bridge CFStringRef)key, &v)) return nil;
     return CFBridgingRelease(v);
 }
-// Restrict the first adapter to native TextEdit document areas.
+#import "terminal.h"
 static NSArray *snapshot(void) {
     NSRunningApplication *app = NSWorkspace.sharedWorkspace.frontmostApplication;
-    if (!trusted(false) || ![app.bundleIdentifier isEqual:@"com.apple.TextEdit"]) return nil;
+    BOOL terminal = [app.bundleIdentifier isEqual:@"com.apple.Terminal"];
+    if (!trusted(false) || (!terminal && ![app.bundleIdentifier isEqual:@"com.apple.TextEdit"])) return nil;
     id ax = CFBridgingRelease(AXUIElementCreateApplication(app.processIdentifier));
     AXUIElementSetMessagingTimeout((__bridge AXUIElementRef)ax, 0.15);
     id field = attr(ax, @"AXFocusedUIElement");
@@ -28,6 +29,12 @@ static NSArray *snapshot(void) {
     if (!window || ![window isEqual:attr(field,@"AXWindow")] ||
         ![attr(field,@"AXRole") isEqual:@"AXTextArea"] ||
         ![attr(field,@"AXEnabled") isEqual:@YES]) return nil;
+    if (terminal) {
+        NSArray *identity = terminalIdentity();
+        if (!identity || !app.active || ![field isEqual:attr(ax,@"AXFocusedUIElement")] ||
+            ![window isEqual:attr(ax,@"AXFocusedWindow")]) return nil;
+        return @[field, window, @(app.processIdentifier), identity];
+    }
     Boolean writable = false;
     if (AXUIElementIsAttributeSettable((__bridge AXUIElementRef)field, kAXSelectedTextAttribute, &writable) || !writable) return nil;
     id value = attr(field,@"AXSelectedTextRange");
@@ -43,14 +50,48 @@ static NSArray *target;
 bool capture(void) {
     @autoreleasepool { target = snapshot(); return target != nil; }
 }
-bool commit_text(const char *utf8) {
+// Post only Unicode key events to the captured PID. Never generate Return.
+// A terminal cannot acknowledge delivery, so the caller retains recovery text.
+static int typeLine(NSArray *saved, NSString *text) {
+    if (!text.length || text.length > 4096 ||
+        [text rangeOfCharacterFromSet:NSCharacterSet.controlCharacterSet].location != NSNotFound ||
+        [text rangeOfCharacterFromSet:NSCharacterSet.newlineCharacterSet].location != NSNotFound) return 0;
+    pid_t pid = [saved[2] intValue];
+    NSUInteger pos = 0;
+    while (pos < text.length) {
+        NSUInteger n = MIN(20, text.length-pos);
+        if (CFStringIsSurrogateHighCharacter([text characterAtIndex:pos+n-1])) n--;
+        if (!n || ![saved isEqual:snapshot()] || IsSecureEventInputEnabled()) return pos ? 3 : 0;
+        UniChar chars[20];
+        [text getCharacters:chars range:NSMakeRange(pos,n)];
+        CGEventRef down = CGEventCreateKeyboardEvent(NULL, 0, true);
+        CGEventRef up = CGEventCreateKeyboardEvent(NULL, 0, false);
+        if (!down || !up) {
+            if (down) CFRelease(down);
+            if (up) CFRelease(up);
+            return pos ? 3 : 0;
+        }
+        CGEventSetFlags(down, 0);
+        CGEventSetFlags(up, 0);
+        CGEventKeyboardSetUnicodeString(down,n,chars);
+        CGEventKeyboardSetUnicodeString(up,n,chars);
+        CGEventPostToPid(pid,down);
+        CGEventPostToPid(pid,up);
+        CFRelease(down);
+        CFRelease(up);
+        pos += n;
+    }
+    return 2;
+}
+int commit_text(const char *utf8) {
     @autoreleasepool {
         NSArray *saved = target;
         target = nil;
         if (!utf8 || !saved) return false;
         NSString *text = [NSString stringWithUTF8String:utf8];
-        if (!text || ![saved isEqual:snapshot()]) return false;
-        return AXUIElementSetAttributeValue((__bridge AXUIElementRef)saved[0], kAXSelectedTextAttribute, (__bridge CFStringRef)text)==kAXErrorSuccess;
+        if (saved.count == 4) return typeLine(saved,text);
+        if (!text || ![saved isEqual:snapshot()]) return 0;
+        return AXUIElementSetAttributeValue((__bridge AXUIElementRef)saved[0], kAXSelectedTextAttribute, (__bridge CFStringRef)text)==kAXErrorSuccess ? 1 : 3;
     }
 }
 void indicator(int level) {
