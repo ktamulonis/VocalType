@@ -18,23 +18,34 @@ static id attr(id obj, NSString *key) {
     return CFBridgingRelease(v);
 }
 #import "terminal.h"
+// Diagnostic codes only. Never retain field contents or AppleScript error text.
+static int failure;
 static NSArray *snapshot(void) {
+    failure = 6;
+    if (!trusted(false)) return nil;
+    failure = 7;
     NSRunningApplication *app = NSWorkspace.sharedWorkspace.frontmostApplication;
     BOOL terminal = [app.bundleIdentifier isEqual:@"com.apple.Terminal"];
-    if (!trusted(false) || (!terminal && ![app.bundleIdentifier isEqual:@"com.apple.TextEdit"])) return nil;
+    if (!terminal && ![app.bundleIdentifier isEqual:@"com.apple.TextEdit"]) return nil;
     id ax = CFBridgingRelease(AXUIElementCreateApplication(app.processIdentifier));
     AXUIElementSetMessagingTimeout((__bridge AXUIElementRef)ax, 0.15);
     id field = attr(ax, @"AXFocusedUIElement");
     id window = attr(ax, @"AXFocusedWindow");
     if (!window || ![window isEqual:attr(field,@"AXWindow")] ||
-        ![attr(field,@"AXRole") isEqual:@"AXTextArea"] ||
-        ![attr(field,@"AXEnabled") isEqual:@YES]) return nil;
+        ![attr(field,@"AXRole") isEqual:@"AXTextArea"]) return nil;
+    NSNumber *enabled = attr(field,@"AXEnabled");
+    // Terminal exposes AXFocused but omits AXEnabled on its text area.
+    if (enabled && ![enabled isEqual:@YES]) return nil;
     if (terminal) {
-        NSArray *identity = terminalIdentity();
+        if (![attr(field,@"AXFocused") isEqual:@YES]) return nil;
+        failure = 8;
+        if (IsSecureEventInputEnabled() || !CGPreflightPostEventAccess()) return nil;
+        NSArray *identity = terminalIdentity(&failure);
         if (!identity || !app.active || ![field isEqual:attr(ax,@"AXFocusedUIElement")] ||
             ![window isEqual:attr(ax,@"AXFocusedWindow")]) return nil;
         return @[field, window, @(app.processIdentifier), identity];
     }
+    if (!enabled) return nil;
     Boolean writable = false;
     if (AXUIElementIsAttributeSettable((__bridge AXUIElementRef)field, kAXSelectedTextAttribute, &writable) || !writable) return nil;
     id value = attr(field,@"AXSelectedTextRange");
@@ -47,6 +58,13 @@ static NSArray *snapshot(void) {
 }
 // Only the serialized session worker accesses target.
 static NSArray *target;
+int diagnose(void) {
+    @autoreleasepool {
+        NSArray *first = snapshot();
+        if (!first) return failure;
+        return [first isEqual:snapshot()] ? (first.count == 4 ? 2 : 1) : 0;
+    }
+}
 bool capture(void) {
     @autoreleasepool { target = snapshot(); return target != nil; }
 }
@@ -87,7 +105,7 @@ int commit_text(const char *utf8) {
     @autoreleasepool {
         NSArray *saved = target;
         target = nil;
-        if (!utf8 || !saved) return false;
+        if (!utf8 || !saved) return failure;
         NSString *text = [NSString stringWithUTF8String:utf8];
         if (saved.count == 4) return typeLine(saved,text);
         if (!text || ![saved isEqual:snapshot()]) return 0;
@@ -128,4 +146,28 @@ bool copy_result(const char *utf8) {
     NSPasteboard *board = NSPasteboard.generalPasteboard;
     [board clearContents];
     return [board setString:text forType:NSPasteboardTypeString];
+}
+
+// Show only the reason for recovery, never the transcript.
+void notice(const char *message) {
+    NSString *reason = [NSString stringWithUTF8String:message];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSPanel *panel = [[NSPanel alloc] initWithContentRect:NSMakeRect(0,0,410,86)
+            styleMask:NSWindowStyleMaskNonactivatingPanel|NSWindowStyleMaskBorderless
+            backing:NSBackingStoreBuffered defer:NO];
+        panel.level = NSFloatingWindowLevel;
+        panel.hidesOnDeactivate = NO;
+        panel.ignoresMouseEvents = YES;
+        panel.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces|NSWindowCollectionBehaviorFullScreenAuxiliary;
+        NSTextField *label = [NSTextField wrappingLabelWithString:
+            [@"Open VT for your transcript.\n" stringByAppendingString:reason]];
+        label.frame = NSMakeRect(14,8,382,68);
+        [panel.contentView addSubview:label];
+        NSRect f = NSScreen.mainScreen.visibleFrame;
+        [panel setFrameOrigin:NSMakePoint(NSMidX(f)-205,NSMinY(f)+48)];
+        [panel orderFrontRegardless];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5*NSEC_PER_SEC),dispatch_get_main_queue(), ^{
+            [panel orderOut:nil];
+        });
+    });
 }

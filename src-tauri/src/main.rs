@@ -16,9 +16,11 @@ unsafe extern "C" {
     fn copy_result(s: *const c_char) -> bool;
     fn trusted(prompt: bool) -> bool;
     fn microphone(prompt: bool) -> bool;
+    fn diagnose() -> i32;
     fn capture() -> bool;
     fn commit_text(s: *const c_char) -> i32;
     fn indicator(level: i32);
+    fn notice(message: *const c_char);
 }
 #[derive(Default, PartialEq, Clone, Copy, serde::Serialize)]
 enum Phase {
@@ -199,6 +201,18 @@ fn session(
     unsafe { indicator(-2) }
     speech::recognize(ctx, &pcm)
 }
+fn destination_error(code: i32) -> &'static str {
+    match code {
+        6 => "Enable VocalType in System Settings → Privacy & Security → Accessibility.",
+        7 => "Focus the Codex draft in Apple Terminal or a writable TextEdit document.",
+        8 => "Secure input or Mac event permissions blocked typing.",
+        9 => {
+            "Terminal tab unavailable. Allow VocalType to control Terminal in Privacy & Security → Automation."
+        }
+        10 => "Codex was not verified as the foreground process in this tab.",
+        _ => "Could not confirm the original destination. Review your text here.",
+    }
+}
 fn finish(s: &mut Status, result: speech::Result<String>, insert: impl FnOnce(&str) -> i32) {
     if s.phase == Phase::Idle {
         return;
@@ -226,9 +240,7 @@ fn finish(s: &mut Status, result: speech::Result<String>, insert: impl FnOnce(&s
                     3 => "Insertion may be partial. Check the destination before copying.",
                     4 => "Preview ready. Use a shortcut in the destination to dictate directly.",
                     5 => "Multiple lines or control characters. Review before copying.",
-                    _ => {
-                        "No verified destination. Check focus, Accessibility and Terminal automation access."
-                    }
+                    code => destination_error(code),
                 }
             }
         }
@@ -263,9 +275,24 @@ fn worker(control: Control, rx: mpsc::Receiver<Mode>, path: std::path::PathBuf) 
             }
         });
         unsafe { commit_text(std::ptr::null()) };
+        if mode != Mode::Preview && !s.result.is_empty() && !s.message.starts_with("Typing sent") {
+            let message = CString::new(s.message).unwrap();
+            unsafe { notice(message.as_ptr()) }
+        }
     }
 }
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("--check-focus") {
+        match unsafe { diagnose() } {
+            1 => println!("TextEdit destination verified."),
+            2 => println!("Terminal Codex destination verified."),
+            code => {
+                eprintln!("{}", destination_error(code));
+                std::process::exit(1)
+            }
+        }
+        return;
+    }
     let (tx, rx) = mpsc::sync_channel(1);
     let c = Control {
         status: Arc::new(Mutex::new(Status {
@@ -388,6 +415,18 @@ mod tests {
             finish(&mut s, Ok("draft".into()), |_| outcome);
             finish(&mut s, Ok("again".into()), |_| panic!());
             assert_eq!(s.result, "draft");
+        }
+    }
+    #[test]
+    fn failed_verification_preserves_text_and_reason() {
+        for code in 6..=10 {
+            let mut s = Status {
+                phase: Phase::Processing,
+                ..Default::default()
+            };
+            finish(&mut s, Ok("draft".into()), |_| code);
+            assert_eq!(s.result, "draft");
+            assert_eq!(s.message, destination_error(code));
         }
     }
     #[test]

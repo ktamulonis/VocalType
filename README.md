@@ -99,3 +99,20 @@ moving the caret or changing windows, and expect recovery without edits.
 Repeat in a password field and terminal using dummy content. Deny permissions,
 test cancellation during recording and decoding, then run the full matrix
 in PLAN §15. Record observed app versions and results before claiming support.
+
+### Troubleshoot direct typing
+
+With the Codex prompt focused in Apple Terminal, run the following diagnostic
+from a development session that leaves Codex in the foreground.
+
+```sh
+target/release/bundle/macos/VocalType.app/Contents/MacOS/vocal-type --check-focus
+```
+
+It compares two snapshots without recording or posting events. A plain shell
+running the command directly will correctly fail the Codex check. Permission
+identity can differ between a command-line launch and Finder. On this Mac,
+Terminal reports AXFocused on the text area and omits AXEnabled. VocalType
+requires positive focus, rejects explicitly disabled fields and still requires
+positive AXEnabled in TextEdit. If verification fails, the brief panel gives
+the reason and VT keeps the result for manual recovery.

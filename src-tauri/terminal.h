@@ -24,11 +24,14 @@ static NSNumber *foregroundCodex(NSString *tty) {
     }
     return nil;
 }
-static NSArray *terminalIdentity(void) {
+static NSArray *terminalIdentity(int *failure) {
     if (IsSecureEventInputEnabled()) return nil;
+    *failure = 9;
     NSAppleScript *query = [[NSAppleScript alloc] initWithSource:
         @"with timeout of 2 seconds\ntell application id \"com.apple.Terminal\" to get tty of selected tab of front window\nend timeout"];
     NSString *tty = [query executeAndReturnError:NULL].stringValue;
+    if (!tty.length) return nil;
+    *failure = 10;
     NSNumber *pid = foregroundCodex(tty);
     return pid ? @[tty, pid] : nil;
 }
