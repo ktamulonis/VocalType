@@ -1,0 +1,10 @@
+@import "tailwindcss";
+:root{color-scheme:light dark;--mint:#8df4c6;--ink:#102829}
+body{background:light-dark(#f7faf6,#0c1d20);color:light-dark(var(--ink),#effcf4);font-family:system-ui}
+.surface{background:light-dark(#e4f1ea,#193334)}
+button,kbd{background:light-dark(#d5e7df,#2d4649);border-radius:12px;padding:10px 14px;font-size:14px;font-weight:550}
+button:enabled{cursor:pointer}
+button:enabled:hover{filter:brightness(.93)}
+button:disabled{opacity:.6}
+.primary{background:light-dark(var(--ink),var(--mint));color:light-dark(white,var(--ink))}
+kbd{float:right;padding:1px 9px;font-size:13px}

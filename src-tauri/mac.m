@@ -81,3 +81,10 @@ void indicator(int level) {
         }
     });
 }
+bool copy_result(const char *utf8) {
+    NSString *text = [NSString stringWithUTF8String:utf8];
+    if (!text.length) return false;
+    NSPasteboard *board = NSPasteboard.generalPasteboard;
+    [board clearContents];
+    return [board setString:text forType:NSPasteboardTypeString];
+}
