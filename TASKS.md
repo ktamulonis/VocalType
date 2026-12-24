@@ -10,3 +10,11 @@
 - [ ] 6 Pass PLAN section 18 on clean DMG and RPM installs before release.
 - [ ] 7 Test Windows adapter and installer on real hardware.
 - [ ] 8 Assess other desktops separately.
+
+## Mac prototype evidence
+- [x] Build arm64 .app, check WebView IPC and register global chords.
+- [x] Verify local Base checksum and run CPU and GPU-requested JFK recognition.
+- [x] Link installed C++ libraries and initialize both backends in a probe.
+- [ ] Run README live TextEdit probe, denied permissions and microphone matrix.
+- [ ] Validate device changes, noise, resampling quality and cancellation latency.
+- [ ] Add configurable chords, app-specific adapters and guarded recovery tests.

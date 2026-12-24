@@ -1,1 +1,88 @@
 # VocalType
+
+Offline dictation for Apple Silicon, early development build. Raw recognition
+runs in-process with Whisper Base. No account, Ollama or network service.
+The original specification is in [PLAN.md](PLAN.md). See [TASKS.md](TASKS.md)
+for open gates including Fedora KDE Wayland. Windows is planned.
+
+## Try the Mac build
+
+Build prerequisites used on macOS 26.6.2 arm64 include Apple command line
+tools, CMake, Rust 1.91.1 with Clippy and rustfmt, and Node 26.7.0.
+Obtain [multilingual Whisper Base](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-base.bin)
+separately (147,951,465 bytes). The importer checks SHA-256 before replacing
+the installed copy. Quit VocalType before replacing it.
+
+```sh
+npm ci
+sh scripts/import.sh ~/Downloads/ggml-base.bin
+npm run check
+npm run tauri -- build --bundles app
+app=target/release/bundle/macos/VocalType.app
+codesign --force --sign - "$app"
+open "$app"
+```
+
+For development use `npm run tauri dev`. Permissions follow application
+identity and may need granting again after a rebuild. This local build uses
+ad hoc signing and has no notarization.
+
+1. Allow microphone access. Choose **Record a preview**, speak for several
+   seconds, stop and review. Default input must provide float32 audio.
+2. For direct insertion allow Accessibility in System Settings → Privacy &
+   Security. Start with a disposable TextEdit document. Hold Control + Option +
+   Space, speak after the meter appears, then release. Control + Option + D
+   toggles. Control + Option + X cancels. Capture ends at 30 seconds.
+3. Open **VT → Open VocalType** for recovery. The window close button hides
+   the window. Use VT → Quit to exit. Preview and menu starts always use
+   recovery. Explicit Copy replaces clipboard contents.
+
+## Safety and limitations
+
+Only a writable TextEdit text area qualifies. The adapter checks application,
+window, field, range and character count twice and sets selected text once.
+Same-length edits and changes between validation and mutation can escape
+detection. Check the document before copying a result. No synthetic keystrokes
+or automatic paste. Other applications use manual recovery. Use only in
+non-sensitive fields. No surrounding text is read. There is no cleanup,
+configurable binding, full VAD, model wizard or device selector yet.
+The energy gate can miss quiet speech or admit noise. Cancellation during
+decoding discards the result while the single worker finishes.
+
+Audio and results remain in process memory until consumed, dismissed or
+replaced. No intentional recording files, transcript history or telemetry.
+OS swap, crash reports and the system clipboard have separate lifetimes.
+Remove the app and its model in
+`~/Library/Application Support/com.ktamulonis.vocaltype/` to uninstall.
+Report security concerns privately to the repository owner without private
+speech or transcripts. For contributions run the checks and include platform
+test evidence. Never commit model files or user data.
+
+## Reproduce the checks
+
+The separate integration test uses the JFK sample from Homebrew whisper.cpp
+1.9.4, converted locally with FFmpeg. The fixture is not distributed.
+
+```sh
+export MODEL="$HOME/Library/Application Support/com.ktamulonis.vocaltype/ggml-base.bin"
+mkdir -p target
+ffmpeg -i /opt/homebrew/opt/whisper.cpp/share/whisper.cpp/jfk.wav -f s16le -ac 1 -ar 16000 target/jfk.pcm
+cargo test fixture -- --ignored
+GPU=1 cargo test fixture -- --ignored
+VOCALTYPE_SMOKE=1 target/release/bundle/macos/VocalType.app/Contents/MacOS/vocal-type
+```
+
+Observed on this Mac: six standard tests, TypeScript build, formatting and
+Clippy passed. CPU and GPU-requested fixture runs recognized the expected
+word. Metal crashed inside the restricted sandbox and passed outside it.
+The app uses CPU. Packaged smoke verified frontend IPC, model readiness
+and registration of all three shortcuts. Live microphone, key events,
+permissions, undo, indicator placement and insertion remain unverified.
+
+For the manual adapter test quit other instances and run the packaged
+executable with `VOCALTYPE_PROBE=1`. In TextEdit select a word and press
+Control + Option + P. Expect “Café 🌱” once after 900 ms. Undo, repeat while
+moving the caret or changing windows, and expect recovery without edits.
+Repeat in a password field and terminal using dummy content. Deny permissions,
+test cancellation during recording and decoding, then run the full matrix
+in PLAN §15. Record observed app versions and results before claiming support.
