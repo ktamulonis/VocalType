@@ -1,0 +1,15 @@
+[package]
+name="vocal-type"
+version="0.1.0"
+edition="2024"
+rust-version="1.91"
+[build-dependencies]
+tauri-build="2"
+cc="1"
+[dependencies]
+tauri={version="2",features=["tray-icon","macos-private-api"]}
+tauri-plugin-global-shortcut="2"
+cpal="0.16"
+whisper-rs={version="0.16",features=["metal"]}
+sha2="0.10"
+serde={version="1",features=["derive"]}
