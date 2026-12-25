@@ -468,18 +468,13 @@ fn worker(control: Control, rx: mpsc::Receiver<Mode>, path: std::path::PathBuf) 
                 }
             });
             unsafe { commit_text(std::ptr::null()) };
-            #[cfg(windows)]
+            #[cfg(not(target_os = "macos"))]
             if !s.result.is_empty()
                 && !matches!(
                     s.message,
                     "Insertion requested. Check the destination before copying."
                 )
             {
-                drop(s);
-                tray::present();
-            }
-            #[cfg(target_os = "linux")]
-            if !s.result.is_empty() && !s.message.starts_with("Insertion requested") {
                 drop(s);
                 tray::present();
             }
@@ -537,6 +532,7 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some("--check-focus") {
         match unsafe { diagnose() } {
             1 => println!("TextEdit destination verified."),
+            14 => println!("Studio text area verified."),
             12 => println!("Editor field verified."),
             2 => println!("Terminal Codex destination verified."),
             code => {

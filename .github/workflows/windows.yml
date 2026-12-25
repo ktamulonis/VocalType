@@ -29,9 +29,11 @@ jobs:
           node-version: 22
       - uses: actions/cache@v4
         with:
+          save-always: true
           path: |
             ~/.cargo/registry
             target/release
+            target/native
           key: win-msvc-v1-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
           restore-keys: win-msvc-v1-${{ hashFiles('Cargo.lock') }}-
       - run: npm ci

@@ -7,6 +7,7 @@ foreach ($flag in 'AVX','AVX2','FMA','F16C','BMI2','SSE42') {
     Set-Item "Env:GGML_$flag" OFF
 }
 npm.cmd run build
+New-Item -ItemType Directory -Force target | Out-Null
 $archive = 'target/llama.tar.gz'
 if (!(Test-Path $archive)) {
     curl.exe -fsSL --retry 3 https://codeload.github.com/ggml-org/llama.cpp/tar.gz/refs/tags/v1.2.0 -o $archive

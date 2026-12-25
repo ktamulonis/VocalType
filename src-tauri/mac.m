@@ -56,14 +56,16 @@ static NSArray *snapshot(void) {
     failure = 7;
     NSRunningApplication *app = NSWorkspace.sharedWorkspace.frontmostApplication;
     BOOL terminal = [app.bundleIdentifier isEqual:@"com.apple.Terminal"];
+    BOOL studio = [app.bundleIdentifier.lowercaseString isEqual:@"com.roblox.robloxstudio"] ||
+        [app.executableURL.lastPathComponent isEqual:@"RobloxStudio"];
     BOOL chrome = [app.bundleIdentifier isEqual:@"com.google.Chrome"];
     BOOL firefox = [app.bundleIdentifier isEqual:@"org.mozilla.firefox"];
     BOOL code = [app.bundleIdentifier isEqual:@"com.microsoft.VSCode"];
     BOOL web = chrome || firefox || code || [app.bundleIdentifier isEqual:@"com.tinyspeck.slackmacgap"];
-    if (!web && !terminal && ![app.bundleIdentifier isEqual:@"com.apple.TextEdit"]) return nil;
+    if (!web && !terminal && !studio && ![app.bundleIdentifier isEqual:@"com.apple.TextEdit"]) return nil;
     id ax = CFBridgingRelease(AXUIElementCreateApplication(app.processIdentifier));
     AXUIElementSetMessagingTimeout((__bridge AXUIElementRef)ax, 0.15);
-    if (web) failure = 11;
+    if (web || studio) failure = 11;
     if (web && !firefox) {
         AXUIElementSetAttributeValue((__bridge AXUIElementRef)ax,CFSTR("AXManualAccessibility"),kCFBooleanTrue);
     }
@@ -85,6 +87,11 @@ static NSArray *snapshot(void) {
         return @[field, window, @(app.processIdentifier), identity];
     }
     if (!enabled) return nil;
+    // Only native multiline text areas in Studio. Never post game or command keys.
+    if (studio && (IsSecureEventInputEnabled() ||
+        ![attr(field,@"AXFocused") isEqual:@YES] ||
+        [attr(field,@"AXProtectedContent") boolValue] ||
+        [attr(field,@"AXSubrole") isEqual:@"AXSecureTextField"])) return nil;
     id document = web ? webDocument(field,firefox,code) : nil;
     if (web && !document) return nil;
     Boolean writable = false;
@@ -96,6 +103,10 @@ static NSArray *snapshot(void) {
     NSNumber *count = attr(field,@"AXNumberOfCharacters");
     if (!count || range.location<0 || range.length<0 || range.location>count.integerValue-range.length) return nil;
     NSArray *selection = @[field, window, @(app.processIdentifier), @(range.location), @(range.length), count];
+    if (studio) {
+        if (range.length || !app.active || ![field isEqual:attr(ax,@"AXFocusedUIElement")]) return nil;
+        return [selection arrayByAddingObjectsFromArray:@[@"studio",app.bundleIdentifier ?: @""]];
+    }
     if (!web) return selection;
     if (!app.active || ![field isEqual:attr(ax,@"AXFocusedUIElement")]) return nil;
     return [selection arrayByAddingObject:document];
@@ -106,7 +117,7 @@ int diagnose(void) {
     @autoreleasepool {
         NSArray *first = snapshot();
         if (!first) return failure;
-        return [first isEqual:snapshot()] ? (first.count == 7 ? 12 : first.count == 4 ? 2 : 1) : 0;
+        return [first isEqual:snapshot()] ? (first.count == 8 ? 14 : first.count == 7 ? 12 : first.count == 4 ? 2 : 1) : 0;
     }
 }
 bool capture(void) {
@@ -173,7 +184,10 @@ int commit_text(const char *utf8) {
         NSString *text = [NSString stringWithUTF8String:utf8];
         if (saved.count == 4 || saved.count == 7) return typeLine(saved,text);
         if (!text || ![saved isEqual:snapshot()]) return 0;
-        return AXUIElementSetAttributeValue((__bridge AXUIElementRef)saved[0], kAXSelectedTextAttribute, (__bridge CFStringRef)text)==kAXErrorSuccess ? 1 : 3;
+        AXError result = AXUIElementSetAttributeValue((__bridge AXUIElementRef)saved[0],
+            kAXSelectedTextAttribute, (__bridge CFStringRef)text);
+        if (result != kAXErrorSuccess) return 3;
+        return saved.count == 8 ? 14 : 1;
     }
 }
 static NSPanel *draftPanel;
