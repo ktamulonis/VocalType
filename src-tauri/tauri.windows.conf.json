@@ -1,0 +1,12 @@
+{
+  "bundle": {
+    "targets": ["nsis"],
+    "icon": ["icons/icon.ico"],
+    "resources": {
+      "../target/native/Release/vocal-clean.exe": "vocal-clean.exe",
+      "../target/llama.cpp-1.2.0/LICENSE": "LICENSE.llama",
+      "../packaging/fedora/LICENSE.whisper": "LICENSE.whisper",
+      "../THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md"
+    }
+  }
+}

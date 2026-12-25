@@ -1,7 +1,10 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 mod audio;
 mod cleanup;
 mod live;
 mod speech;
+#[cfg(windows)]
+mod windows;
 use std::{
     ffi::{CString, c_char},
     sync::{
@@ -15,9 +18,13 @@ use tauri::{Manager, State, menu::MenuBuilder, tray::TrayIconBuilder};
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
-use linux::{capture, indicator};
-#[cfg(target_os = "macos")]
+use linux::capture;
+#[cfg(not(target_os = "macos"))]
+mod tray;
+#[cfg(not(target_os = "linux"))]
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+#[cfg(not(target_os = "macos"))]
+use tray::indicator;
 
 unsafe extern "C" {
     fn copy_result(s: *const c_char) -> bool;
@@ -26,7 +33,7 @@ unsafe extern "C" {
     fn microphone(prompt: bool) -> bool;
     #[cfg(target_os = "macos")]
     fn diagnose() -> i32;
-    #[cfg(target_os = "macos")]
+    #[cfg(not(target_os = "linux"))]
     fn capture() -> bool;
     fn commit_text(s: *const c_char) -> i32;
     #[cfg(target_os = "macos")]
@@ -50,6 +57,7 @@ enum Phase {
 }
 #[derive(Default, serde::Serialize)]
 struct Status {
+    windows: bool,
     linux: bool,
     phase: Phase,
     message: &'static str,
@@ -74,7 +82,7 @@ enum Mode {
     Toggle,
     Preview,
     Probe,
-    #[cfg(target_os = "linux")]
+    #[cfg(not(target_os = "macos"))]
     Install,
 }
 #[derive(Clone)]
@@ -151,6 +159,7 @@ fn status(app: tauri::AppHandle, control: State<Control>) -> Status {
         app.exit(if ready { 0 } else { 1 });
     }
     Status {
+        windows: cfg!(windows),
         linux: cfg!(target_os = "linux"),
         phase: s.phase,
         message: s.message,
@@ -170,7 +179,7 @@ fn action(control: State<Control>, name: String) {
     match name.as_str() {
         #[cfg(target_os = "linux")]
         "bind" => linux::ready(),
-        #[cfg(target_os = "linux")]
+        #[cfg(not(target_os = "macos"))]
         "install-base" => {
             let mut s = control.status.lock().unwrap();
             if s.phase == Phase::Unavailable && control.tx.try_send(Mode::Install).is_ok() {
@@ -209,7 +218,7 @@ fn action(control: State<Control>, name: String) {
             if CString::new(s.result.as_str()).is_ok_and(|v| unsafe { copy_result(v.as_ptr()) }) {
                 s.message = "Copied."
             } else {
-                s.message = "Select the text and press Command C."
+                s.message = "Select the text and copy it manually."
             }
         }
         "dismiss" => {
@@ -274,7 +283,7 @@ fn session(
                         unsafe {
                             show_draft(value.as_ptr())
                         }
-                        #[cfg(target_os = "linux")]
+                        #[cfg(not(target_os = "macos"))]
                         let _ = value;
                     }
                 }
@@ -369,7 +378,7 @@ fn finish(s: &mut Status, result: speech::Result<String>, insert: impl FnOnce(&s
 }
 fn worker(control: Control, rx: mpsc::Receiver<Mode>, path: std::path::PathBuf) {
     whisper_rs::install_logging_hooks();
-    #[cfg(target_os = "linux")]
+    #[cfg(not(target_os = "macos"))]
     let ctx = loop {
         if let Ok(ctx) = speech::load(&path, false) {
             break ctx;
@@ -382,6 +391,9 @@ fn worker(control: Control, rx: mpsc::Receiver<Mode>, path: std::path::PathBuf) 
         if !matches!(rx.recv(), Ok(Mode::Install)) {
             return;
         }
+        #[cfg(windows)]
+        windows::download(&path);
+        #[cfg(target_os = "linux")]
         let _ = std::process::Command::new("/usr/bin/vocaltype-model")
             .arg("base")
             .status();
@@ -456,10 +468,20 @@ fn worker(control: Control, rx: mpsc::Receiver<Mode>, path: std::path::PathBuf) 
                 }
             });
             unsafe { commit_text(std::ptr::null()) };
+            #[cfg(windows)]
+            if !s.result.is_empty()
+                && !matches!(
+                    s.message,
+                    "Insertion requested. Check the destination before copying."
+                )
+            {
+                drop(s);
+                tray::present();
+            }
             #[cfg(target_os = "linux")]
             if !s.result.is_empty() && !s.message.starts_with("Insertion requested") {
                 drop(s);
-                linux::present();
+                tray::present();
             }
             #[cfg(target_os = "macos")]
             if mode != Mode::Preview
@@ -472,7 +494,7 @@ fn worker(control: Control, rx: mpsc::Receiver<Mode>, path: std::path::PathBuf) 
         };
         #[cfg(target_os = "linux")]
         linux::on_main(complete);
-        #[cfg(target_os = "macos")]
+        #[cfg(not(target_os = "linux"))]
         complete();
     }
 }
@@ -490,6 +512,9 @@ fn main() {
         let dir = std::path::PathBuf::from(std::env::var_os("HOME").unwrap())
             .join("Library/Application Support/com.ktamulonis.vocaltype");
         whisper_rs::install_logging_hooks();
+        #[cfg(windows)]
+        let dir = std::path::PathBuf::from(std::env::var_os("APPDATA").unwrap())
+            .join("com.ktamulonis.vocaltype");
         let _whisper =
             speech::load(&dir.join("ggml-base.bin"), false).expect("Whisper model unavailable");
         let mut cleaner = cleanup::Cleaner::default();
@@ -525,13 +550,13 @@ fn main() {
     let c = Control {
         status: Arc::new(Mutex::new(Status {
             message: "Loading Whisper Base…",
-            shortcuts: cfg!(target_os = "macos"),
+            shortcuts: !cfg!(target_os = "linux"),
             ..Default::default()
         })),
         tx,
     };
     let app = tauri::Builder::default().manage(c.clone());
-    #[cfg(target_os = "macos")]
+    #[cfg(not(target_os = "linux"))]
     let app = app.plugin(tauri_plugin_global_shortcut::Builder::new().build());
     app.invoke_handler(tauri::generate_handler![status, action])
         .on_window_event(|window, event| {
@@ -550,7 +575,7 @@ fn main() {
                 .build()?;
             let tray = c.clone();
             let builder = TrayIconBuilder::with_id("status");
-            #[cfg(target_os = "linux")]
+            #[cfg(not(target_os = "macos"))]
             let builder = builder.icon(app.default_window_icon().unwrap().clone());
             builder
                 .title("VT")
@@ -569,7 +594,9 @@ fn main() {
                 .build(app)?;
             #[cfg(target_os = "linux")]
             linux::setup(app.handle());
-            #[cfg(target_os = "macos")]
+            #[cfg(windows)]
+            let _ = tray::APP.set(app.handle().clone());
+            #[cfg(not(target_os = "linux"))]
             for (i, key) in [
                 "Control+Alt+Space",
                 "Control+Alt+KeyD",

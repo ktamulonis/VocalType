@@ -8,19 +8,28 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#else
 #include <sys/resource.h>
+#endif
 
 using Clock = std::chrono::steady_clock;
 static long long ms(Clock::time_point t) {
     return std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now()-t).count();
 }
 static long peak() {
+#ifdef _WIN32
+    return 0;
+#else
     rusage r{};
     getrusage(RUSAGE_SELF,&r);
 #ifdef __APPLE__
     return r.ru_maxrss / 1024;
 #else
     return r.ru_maxrss;
+#endif
 #endif
 }
 
@@ -81,6 +90,10 @@ static std::string clean(llama_context *ctx, const llama_vocab *v,
 }
 
 int main(int argc,char **argv) {
+#ifdef _WIN32
+    _setmode(_fileno(stdin), _O_BINARY);
+    _setmode(_fileno(stdout), _O_BINARY);
+#endif
     if(argc!=3) return 2;
     const bool metal=std::string(argv[2])=="metal";
     if(!metal && std::string(argv[2])!="cpu") return 2;

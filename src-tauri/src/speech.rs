@@ -1,3 +1,4 @@
+pub const BASE_HASH: &str = "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe";
 use sha2::{Digest, Sha256};
 use whisper_rs::*;
 pub type Result<T> = std::result::Result<T, &'static str>;
@@ -7,9 +8,7 @@ pub fn load(path: &std::path::Path, gpu: bool) -> Result<WhisperContext> {
         return Err(err);
     }
     let data = std::fs::read(path).map_err(|_| err)?;
-    if format!("{:x}", Sha256::digest(&data))
-        != "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe"
-    {
+    if format!("{:x}", Sha256::digest(&data)) != BASE_HASH {
         return Err(err);
     }
     let mut config = WhisperContextParameters::default();

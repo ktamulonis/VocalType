@@ -29,9 +29,16 @@
 <button id="cancel" data-action="studio#send" disabled>Cancel</button>
 </div>
 </section>
+<button id="install-base" hidden data-action="studio#send">Download Whisper Base · 148 MB</button>
+<section hidden id="windows" class="surface rounded-3xl p-5 mt-4">
+<h2 class="font-semibold">Windows · testing build</h2>
+<p class="text-sm mt-2">Download Whisper Base from Hugging Face once. Enable microphone access for desktop apps in Windows privacy settings.</p>
+<p class="text-sm mt-2">Ctrl + Alt + D toggles recording. Hold Ctrl + Alt + Space to talk. Ctrl + Alt + X cancels.</p>
+<p class="text-sm mt-2">Start in Notepad with no selection. Keep focus there and release the keys. Red tray icon means recording, amber means processing. Limit 30 seconds. Check your draft before copying.</p>
+<p hidden id="win-conflict">Shortcut conflict. Use Record a preview.</p>
+</section>
 <section hidden id="fedora" class="surface rounded-3xl p-5 mt-4">
 <h2 class="font-semibold">Fedora KDE · testing build</h2>
-<button id="install-base" hidden data-action="studio#send">Download Whisper Base · 148 MB</button>
 <p id="model-help" hidden class="text-sm">Downloads verified weights from Hugging Face. For offline setup use vocaltype-model base with your local file.</p>
 <button class="mt-2" id="bind" data-action="studio#send">Set up KDE shortcuts</button>
 <p id="portal" class="text-sm mt-2"></p>

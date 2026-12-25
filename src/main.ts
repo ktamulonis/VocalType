@@ -3,6 +3,7 @@ import {invoke} from "@tauri-apps/api/core"
 import "./style.css"
 
 interface Status {
+  windows:boolean
   linux:boolean
   phase: "Idle"|"Loading"|"Recording"|"Starting"|"Stopping"|"Processing"|"Cancelled"|"Unavailable"
   result:string
@@ -42,11 +43,14 @@ class Studio extends Controller {
       button("cancel").disabled=!["Recording","Starting","Processing","Stopping"].includes(s.phase)
       get("conflict").hidden=s.shortcuts
       get("permission").hidden=s.linux||s.access
-      get("mac").hidden=s.linux
-      get("live").hidden=s.linux
+      get("mac").hidden=s.linux||s.windows
+      get("live").hidden=s.linux||s.windows
+      get("windows").hidden=!s.windows
+      get("win-conflict").hidden=s.shortcuts
+      get("install-base").hidden=!(s.windows||s.linux)||s.phase!=="Unavailable"
       get("fedora").hidden=!s.linux
       if(s.linux){
-        get("install-base").hidden=get("model-help").hidden=s.phase!=="Unavailable"
+        get("model-help").hidden=s.phase!=="Unavailable"
         button("bind").disabled=s.shortcuts||s.phase!=="Idle"
         get("portal").textContent=s.shortcuts?"KDE shortcuts bound. Use the keys chosen in Plasma.":"Shortcuts inactive. Hold, toggle and cancel require KDE portal approval."
         get("atspi").textContent=s.access?"Accessibility listener active. Direct insertion is experimental.":"No accessibility listener. Use preview and Copy."
