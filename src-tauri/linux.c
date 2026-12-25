@@ -136,6 +136,9 @@ static bool active_window(AtspiAccessible *field){
 }
 // VS Code exposes the integrated terminal as a text control too.
 static bool allowed_field(const char *proc,const char *classes){
+#ifdef VT_TEST_FIELD
+    return !strcmp(proc,"vt-field-test");
+#endif
     if(!strcmp(proc,"code")){
         if(!classes)return false;
         g_auto(GStrv) tokens=g_strsplit_set(classes," \t\n\r",-1);

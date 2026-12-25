@@ -16,12 +16,12 @@ pub fn load(path: &std::path::Path, gpu: bool) -> Result<WhisperContext> {
     WhisperContext::new_from_buffer_with_params(&data, config)
         .map_err(|_| "Cannot load speech engine.")
 }
-pub fn recognize(ctx: &WhisperContext, pcm: &[f32]) -> Result<String> {
+pub fn recognize(ctx: &WhisperContext, pcm: &[f32], english: bool) -> Result<String> {
     if !voiced(pcm) {
         return Err("No speech detected. Try again closer to the mic.");
     }
     let mut p = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
-    p.set_language(Some("auto"));
+    p.set_language(Some(if english { "en" } else { "auto" }));
     p.set_print_progress(false);
     p.set_print_realtime(false);
     p.set_print_timestamps(false);
@@ -70,7 +70,7 @@ mod tests {
             .map(|v| i16::from_le_bytes([v[0], v[1]]) as f32 / 32768.)
             .collect();
         assert!(
-            recognize(&ctx, &pcm)
+            recognize(&ctx, &pcm, true)
                 .unwrap()
                 .to_lowercase()
                 .contains("country")
@@ -78,7 +78,9 @@ mod tests {
         let mut draft = crate::live::Draft::default();
         let mut paused = pcm.clone();
         paused.extend(vec![0.; 16000]);
-        let preview = draft.update(&paused, true, |w| recognize(&ctx, w)).unwrap();
+        let preview = draft
+            .update(&paused, true, |w| recognize(&ctx, w, false))
+            .unwrap();
         assert!(preview.to_lowercase().contains("country"));
         let final_text = draft
             .finish(&paused, |_| panic!("quiet tail was decoded twice"))

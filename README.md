@@ -9,7 +9,7 @@ for remaining desktop checks.
 
 ## Windows x64 preview
 
-Use the [Windows installation guide](docs/windows.md) for checksum checks,
+Download [Windows Beta 1](https://github.com/ktamulonis/VocalType/releases/tag/windows-v0.1.0-beta.1). Use the [Windows installation guide](docs/windows.md) for checksum checks,
 microphone setup, shortcuts and model downloads. Windows builds use a
 per-user NSIS installer. Live Windows desktop dictation is unverified.
 
@@ -19,17 +19,21 @@ does not expose a writable text range.
 
 ## Install on Fedora KDE
 
-Beta 2 targets **Fedora 43 KDE, x86-64** with DNF. Quit VocalType from
-the tray if upgrading from beta 1. The same steps work for a fresh install.
+Beta 3 targets **Fedora 44 KDE, x86-64** with DNF. Quit VocalType from
+the tray if upgrading from an earlier RPM. The same steps work for a fresh install.
 
-Sign in to GitHub and open the [private beta 2 release](https://github.com/ktamulonis/VocalType/releases/tag/fedora-v0.1.0-beta.2).
+Open the [beta 3 release](https://github.com/ktamulonis/VocalType/releases/tag/fedora-v0.1.0-beta.3).
 Download both the RPM and `SHA256SUMS` to `~/Downloads`. The RPM is unsigned.
 Check the checksum before installing. Stop if verification fails.
 
 ```bash
 cd ~/Downloads
-sha256sum --check SHA256SUMS && sudo dnf install ./vocaltype-0.1.0-0.2.beta2.fc43.x86_64.rpm
+sha256sum --check SHA256SUMS && sudo dnf install ./vocaltype-0.1.0-0.3.beta3.fc44.x86_64.rpm
 ```
+
+If you previously used a user-local build, quit it and check for
+[launcher overrides](docs/fedora.md#upgrading-a-user-install). Select
+**English** for English-only dictation to skip language detection.
 
 1. Open VocalType from Applications or run `vocal-type` as your normal user.
 2. Choose **Download Whisper Base** (148 MB) if needed. Use **Record a preview** and stop within 30 seconds.

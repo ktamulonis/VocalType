@@ -7,7 +7,7 @@ does not upload recordings.
 
 ## Installation
 
-Sign in to GitHub with access to this repository. Download the Windows
+Open [Beta 1](https://github.com/ktamulonis/VocalType/releases/tag/windows-v0.1.0-beta.1). Download the Windows
 setup executable and SHA256SUMS from the same release into a new folder.
 The preview installer is unsigned. In PowerShell inside that folder, check
 the installer against the release checksum before running it.

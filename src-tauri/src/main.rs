@@ -58,6 +58,7 @@ enum Phase {
 #[derive(Default, serde::Serialize)]
 struct Status {
     windows: bool,
+    english: bool,
     linux: bool,
     phase: Phase,
     message: &'static str,
@@ -160,6 +161,7 @@ fn status(app: tauri::AppHandle, control: State<Control>) -> Status {
     }
     Status {
         windows: cfg!(windows),
+        english: s.english,
         linux: cfg!(target_os = "linux"),
         phase: s.phase,
         message: s.message,
@@ -175,7 +177,7 @@ fn status(app: tauri::AppHandle, control: State<Control>) -> Status {
     }
 }
 #[tauri::command]
-fn action(control: State<Control>, name: String) {
+fn action(app: tauri::AppHandle, control: State<Control>, name: String) {
     match name.as_str() {
         #[cfg(target_os = "linux")]
         "bind" => linux::ready(),
@@ -185,6 +187,18 @@ fn action(control: State<Control>, name: String) {
             if s.phase == Phase::Unavailable && control.tx.try_send(Mode::Install).is_ok() {
                 s.phase = Phase::Loading;
                 s.message = "Downloading and verifying Whisper Base…";
+            }
+        }
+        "english" | "automatic" => {
+            let mut s = control.status.lock().unwrap();
+            if matches!(s.phase, Phase::Idle | Phase::Unavailable) {
+                s.english = name == "english";
+                if let Ok(dir) = app.path().app_data_dir() {
+                    let _ = std::fs::create_dir_all(&dir);
+                    if std::fs::write(dir.join("language"), name).is_err() {
+                        s.note = "Language applies until you quit.";
+                    }
+                }
             }
         }
         "mic" => {
@@ -267,6 +281,7 @@ fn session(
             s.message = "Listening · 30 second limit"
         }
     }
+    let english = status.lock().unwrap().english;
     let preview = status.lock().unwrap().preview;
     std::thread::scope(|scope| {
         // No backlog. Skip a snapshot whenever the decoder is still busy.
@@ -274,7 +289,8 @@ fn session(
         let job = scope.spawn(move || {
             let mut draft = live::Draft::default();
             for pcm in rx {
-                if let Some(text) = draft.update(&pcm, preview, |w| speech::recognize(ctx, w))
+                if let Some(text) =
+                    draft.update(&pcm, preview, |w| speech::recognize(ctx, w, english))
                     && let Ok(value) = CString::new(text)
                 {
                     let state = status.lock().unwrap();
@@ -323,7 +339,7 @@ fn session(
         if status.lock().unwrap().phase == Phase::Cancelled {
             return Err("Cancelled.");
         }
-        draft.finish(&pcm, |w| speech::recognize(ctx, w))
+        draft.finish(&pcm, |w| speech::recognize(ctx, w, english))
     })
 }
 fn destination_error(code: i32) -> &'static str {
@@ -611,7 +627,10 @@ fn main() {
                     c.status.lock().unwrap().shortcuts = false;
                 }
             }
-            let path = app.path().app_data_dir()?.join("ggml-base.bin");
+            let dir = app.path().app_data_dir()?;
+            c.status.lock().unwrap().english =
+                std::fs::read_to_string(dir.join("language")).is_ok_and(|v| v == "english");
+            let path = dir.join("ggml-base.bin");
             std::thread::spawn(move || worker(c, rx, path));
             Ok(())
         })

@@ -15,7 +15,7 @@
 <section class="surface rounded-3xl p-5">
 <div class="flex gap-4 items-center"><img src="/icon.svg" width="58" alt="">
 <div><h2 class="font-semibold text-lg">Whisper Base</h2>
-<p class="text-sm opacity-75">Automatic language · CPU</p></div></div>
+<label class="text-sm">Language <select id="language" class="surface rounded-md p-1" data-action="change->studio#choose"><option value="automatic">Automatic</option><option value="english">English</option></select></label></div></div>
 <label class="block mt-4 text-sm">Dictation mode
 <select class="surface rounded-md p-2 font-semibold" id="cleanup" data-action="change->studio#choose">
 <option value="raw">Raw · Whisper only</option>

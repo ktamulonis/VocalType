@@ -4,6 +4,7 @@ import "./style.css"
 
 interface Status {
   windows:boolean
+  english:boolean
   linux:boolean
   phase: "Idle"|"Loading"|"Recording"|"Starting"|"Stopping"|"Processing"|"Cancelled"|"Unavailable"
   result:string
@@ -34,6 +35,9 @@ class Studio extends Controller {
       get("status").textContent=s.message
       get("note").textContent=s.note
       get("mode").textContent=s.cleanup?"Clean · Offline":"Raw · Offline"
+      const language=get("language") as HTMLSelectElement
+      language.disabled=!["Idle","Unavailable"].includes(s.phase)
+      language.value=s.english?"english":"automatic"
       const mode=get("cleanup") as HTMLSelectElement
       mode.disabled=s.phase!=="Idle"
       mode.value=s.cleanup==="4"?"balanced":s.cleanup==="1.7"?"light":"raw"

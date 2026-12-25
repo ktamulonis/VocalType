@@ -1,18 +1,18 @@
 # Fedora KDE testing build
 
-[Download the private Fedora 43 x86-64 prerelease](https://github.com/ktamulonis/VocalType/releases/tag/fedora-v0.1.0-beta.2)
-while signed in to GitHub. This build targets standard DNF-based Fedora KDE.
+[Download the Fedora 44 x86-64 prerelease](https://github.com/ktamulonis/VocalType/releases/tag/fedora-v0.1.0-beta.3)
+for standard DNF-based Fedora KDE.
 Kinoite, ARM, and other distributions have not been tested.
 
 Download the RPM and SHA256SUMS into the same directory. The RPM is
-unsigned. Verify its checksum against the private release before installation.
+unsigned. Verify its checksum against the release before installation.
 
 ```bash
 cd ~/Downloads
-sha256sum --check SHA256SUMS && sudo dnf install ./vocaltype-0.1.0-0.2.beta2.fc43.x86_64.rpm
+sha256sum --check SHA256SUMS && sudo dnf install ./vocaltype-0.1.0-0.3.beta3.fc44.x86_64.rpm
 ```
 
-Use the same command to upgrade from beta 1. Stop if verification fails. Launch VocalType from the Applications menu or
+Use the same command to upgrade from a previous RPM. Stop if verification fails. Launch VocalType from the Applications menu or
 run `vocal-type` as your normal user. Click **Download Whisper Base** (148 MB).
 Use **Record a preview** first. Speak and stop within 30 seconds. If the
 input fails, check the default recording device in Plasma audio settings.
@@ -28,9 +28,34 @@ permissions, cancellation and a disposable password field with dummy words.
 There must be no insertion if the destination changes. See the
 [Wayland checklist](adr/kde-wayland.md) before relying on other apps.
 
+## Upgrading a user install
+
+Quit the old tray app. After installing, use `type -a vocal-type` and
+check for an older launcher under `~/.local/share/applications`. Move
+only your old VocalType launcher and local executable aside if they
+shadow the system version. Keep your models in the user data directory.
+Start `/usr/bin/vocal-type` explicitly for your first test.
+
+Run `/usr/bin/vocal-type --cpu` to check automatic selection. Expect
+`avx2` on the Core Ultra 7 155U. To compare, quit first and launch
+`VOCALTYPE_GENERIC=1 /usr/bin/vocal-type`. Both engines use the same Base
+model. Choose **English** to skip language detection on short recordings.
+The language choice is saved. Automatic remains the initial default.
+
+The launcher sets `NO_AT_BRIDGE=1` for the app to avoid the WebKitGTK
+2.54.3 blank window observed on Fedora 44. This can limit screen reader
+access to VocalType itself. Its separate AT-SPI listener still handles
+editor focus. To test native accessibility after a WebKit fix, launch
+`VOCALTYPE_NATIVE_ACCESSIBILITY=1 /usr/bin/vocal-type` with NO_AT_BRIDGE unset.
+
+Intel Vulkan remains experimental research. The installed whisper-rs binding
+has an optional Vulkan feature that needs a separate native build, shader
+compiler and Vulkan loader. No Intel render device was available to compare
+latency or driver compatibility. This RPM uses CPU inference only.
+
 ## Firefox, Slack, VS Code and terminals
 
-Beta 2 adds experimental Slack desktop insertion and restricts VS Code to
+Beta 3 retains experimental Slack desktop insertion and restricts VS Code to
 recognized editor inputs. Firefox remains experimental. Native KDE verification
 is pending.
 Try a blank Firefox textarea, an unsent Slack draft and an untitled VS Code
@@ -64,12 +89,12 @@ Only a matching verified file is installed. Weights are stored under
 
 ## Build and tests
 
-On a Fedora 43 x86-64 development machine with Node 22.12+ and npm:
+On a Fedora 44 x86-64 development machine with Node 22.12+ and npm:
 
 ```bash
 sudo dnf install rust cargo gcc-c++ clang clang-devel cmake make pkgconf-pkg-config alsa-lib-devel webkit2gtk4.1-devel libappindicator-gtk3-devel librsvg2-devel openssl-devel at-spi2-core-devel rpm-build git curl tar gzip
-scripts/fedora-test.sh
-scripts/fedora-rpm.sh
+bash scripts/fedora-test.sh
+bash scripts/fedora-rpm.sh
 ```
 
 The RPM lands in target/rpm/RPMS/x86_64. On the M4 build host the web
@@ -99,3 +124,16 @@ and reached the ready state through WebView IPC on a virtual X display.
 All 15 Rust tests including speech recognition passed, along with the
 native adapter checks and corrupt model rejection. The virtual display
 does not exercise Plasma shortcut registration or real editor insertion.
+
+
+## Beta 3 verification
+
+A Fedora 44 x86-64 container with WebKitGTK 2.54.3 upgraded the Beta 2 RPM
+via DNF. Both the accelerated and generic engines loaded the existing
+Whisper model and reached WebView IPC on a virtual X display. All 15
+Rust tests passed, including fixture recognition with English and automatic
+language selection. A separate GTK process received one exact Unicode edit
+through AT-SPI with NO_AT_BRIDGE=1 on the client. The test uses a dedicated
+fixture allowlist. Run `bash scripts/fedora-field-test.sh` in a disposable
+session with Xvfb. Physical microphone, Plasma shortcuts, native Wayland
+editors and performance on the Intel laptop still require field testing.
