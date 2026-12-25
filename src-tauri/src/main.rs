@@ -321,8 +321,8 @@ fn destination_error(code: i32) -> &'static str {
     match code {
         13 => "No verified editable caret. Copy the result here.",
         6 => "Enable VocalType in System Settings → Privacy & Security → Accessibility.",
-        7 => "Focus a Chrome web field, a Codex draft in Terminal or a TextEdit document.",
-        11 => "Chrome field unavailable or protected. Review your text in VT.",
+        7 => "Focus a supported editor, browser field or Terminal Codex draft.",
+        11 => "Editor field unavailable or protected. Review your text in VT.",
         8 => "Secure input or Mac event permissions blocked typing.",
         9 => {
             "Terminal tab unavailable. Allow VocalType to control Terminal in Privacy & Security → Automation."
@@ -355,7 +355,7 @@ fn finish(s: &mut Status, result: speech::Result<String>, insert: impl FnOnce(&s
                 match outcome {
                     1 => "Inserted into TextEdit.",
                     14 => "Insertion requested. Check the destination before copying.",
-                    12 => "Inserted into Chrome.",
+                    12 => "Inserted into the focused field.",
                     2 => "Typing sent to Codex. Check the draft before sending.",
                     3 => "Insertion may be partial. Check the destination before copying.",
                     4 => "Preview ready. Use a shortcut in the destination to dictate directly.",
@@ -512,7 +512,7 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some("--check-focus") {
         match unsafe { diagnose() } {
             1 => println!("TextEdit destination verified."),
-            12 => println!("Chrome web field verified."),
+            12 => println!("Editor field verified."),
             2 => println!("Terminal Codex destination verified."),
             code => {
                 eprintln!("{}", destination_error(code));
@@ -652,13 +652,13 @@ mod tests {
         }
     }
     #[test]
-    fn chrome_success_is_committed_only_once() {
+    fn web_editor_success_is_committed_only_once() {
         let mut s = Status {
             phase: Phase::Processing,
             ..Default::default()
         };
         finish(&mut s, Ok("Café 🌱".into()), |_| 12);
-        assert_eq!(s.message, "Inserted into Chrome.");
+        assert_eq!(s.message, "Inserted into the focused field.");
         assert!(s.result.is_empty());
         finish(&mut s, Ok("duplicate".into()), |_| panic!());
     }

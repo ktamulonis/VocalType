@@ -134,6 +134,18 @@ static bool active_window(AtspiAccessible *field){
     }
     g_clear_object(&node);return false;
 }
+// VS Code exposes the integrated terminal as a text control too.
+static bool allowed_field(const char *proc,const char *classes){
+    if(!strcmp(proc,"code")){
+        if(!classes)return false;
+        g_auto(GStrv) tokens=g_strsplit_set(classes," \t\n\r",-1);
+        const gchar *const *names=(const gchar *const *)tokens;
+        return !g_strv_contains(names,"xterm-helper-textarea") &&
+            (g_strv_contains(names,"inputarea") || g_strv_contains(names,"native-edit-context"));
+    }
+    return !strcmp(proc,"kate") || !strcmp(proc,"kwrite") || !strcmp(proc,"firefox") ||
+        !strcmp(proc,"chrome") || !strcmp(proc,"chromium") || !strcmp(proc,"slack");
+}
 static bool inspect(AtspiAccessible *field,int *pos,int *length){
     if(!field || field!=focus || !listening)return false;
     atspi_accessible_clear_cache(field);
@@ -144,8 +156,9 @@ static bool inspect(AtspiAccessible *field,int *pos,int *length){
     g_autofree char *proc=NULL;
     if(!g_file_get_contents(path,&proc,NULL,NULL))return false;
     g_strchomp(proc);
-    if(strcmp(proc,"kate") && strcmp(proc,"kwrite") && strcmp(proc,"firefox") &&
-        strcmp(proc,"chrome") && strcmp(proc,"chromium") && strcmp(proc,"code"))return false;
+    g_autoptr(GHashTable) attrs=NULL;
+    if(!strcmp(proc,"code"))attrs=atspi_accessible_get_attributes(field,NULL);
+    if(!allowed_field(proc,attrs ? g_hash_table_lookup(attrs,"class") : NULL))return false;
     AtspiStateSet *states=atspi_accessible_get_state_set(field);
     bool ok=states && atspi_state_set_contains(states,ATSPI_STATE_FOCUSED) &&
         atspi_state_set_contains(states,ATSPI_STATE_EDITABLE) &&

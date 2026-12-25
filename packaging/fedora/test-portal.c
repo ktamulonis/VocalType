@@ -12,6 +12,14 @@ static void event(const char *name,const char *path,const char *id){
     g_variant_unref(args);
 }
 int main(void){
+    g_assert_true(allowed_field("firefox",NULL));
+    g_assert_true(allowed_field("slack",NULL));
+    g_assert_true(allowed_field("code","inputarea monaco-mouse-cursor-text"));
+    g_assert_true(allowed_field("code","native-edit-context"));
+    g_assert_false(allowed_field("code",NULL));
+    g_assert_false(allowed_field("code","xterm-helper-textarea"));
+    g_assert_false(allowed_field("code","other-inputarea"));
+    g_assert_false(allowed_field("konsole","inputarea"));
     shortcut=receive;
     session=g_strdup("/test/session");
     event("Activated",session,"hold");

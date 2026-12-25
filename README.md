@@ -169,6 +169,26 @@ and latency. Drafts are always raw. Clean runs once on the final text.
 
 [Mac cleanup benchmark and limitations](docs/benchmarks.md)
 
+## Try Firefox, VS Code and Slack on macOS
+
+Open Firefox with `open -a Firefox "$PWD/fixtures/chrome.html"` or create an
+untitled plain text file in VS Code. Click the editor, press Control + Option + D,
+speak, then press it again. Insertion happens after stopping. If the first
+attempt goes to review while accessibility initializes, check the field
+before copying, then refocus for the next recording.
+
+Local Mac tests verified multi-part Unicode replacement in Firefox inputs,
+textareas and rich text. A password field was rejected and a read-only
+field stayed unchanged. The signed shortcut probe passed in a textarea.
+For a manual regression test launch with `VOCALTYPE_PROBE=1` and open
+`fixtures/editor.html`. Restart normally afterward.
+
+VS Code accepted multi-part Unicode in a plain text file with default
+editor settings. Only Monaco editor inputs qualify. Integrated terminals,
+chat panels and extensions are outside the tested scope. Slack desktop
+support is experimental. Test in an unsent draft and check the result.
+VocalType never presses Return.
+
 ## Try Chrome on macOS
 
 Open the local practice page with `open -a "Google Chrome" "$PWD/fixtures/chrome.html"`.
@@ -185,7 +205,7 @@ but the packaged textarea run did not confirm the page's input-event flag.
 Real ChatGPT, Gmail and Docs editors are unverified.
 
 The adapter requires a focused editable web control under AXWebArea with
-selection and character-count support. It rejects secure input and subroles.
+selection and character-count support. It rejects secure input and unexpected subroles.
 It checks document, field, window, PID, count and range before each chunk,
 then compares the expected caret and count. A site that intercepts keys,
 reformats text or changes focus can interrupt delivery. Check the field

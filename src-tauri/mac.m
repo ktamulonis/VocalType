@@ -20,21 +20,33 @@ static id attr(id obj, NSString *key) {
 #import "terminal.h"
 // Diagnostic codes only. Never retain field contents or AppleScript error text.
 static int failure;
-// Limit Chrome to ordinary web controls. Never target browser UI.
-static id chromeDocument(id field) {
+// Limit browser and Electron insertion to editable web controls.
+static id webDocument(id field, BOOL firefox, BOOL code) {
     if (IsSecureEventInputEnabled() || !CGPreflightPostEventAccess() ||
         ![attr(field,@"AXFocused") isEqual:@YES] ||
         [attr(field,@"AXProtectedContent") boolValue]) return nil;
     CFTypeRef sub = NULL;
     AXError status = AXUIElementCopyAttributeValue((__bridge AXUIElementRef)field,kAXSubroleAttribute,&sub);
-    if (sub) { CFRelease(sub); return nil; }
-    if (status != kAXErrorAttributeUnsupported && status != kAXErrorNoValue) return nil;
+    if (sub) {
+        id role = CFBridgingRelease(sub);
+        if (!firefox || ![role isEqual:@"AXApplicationGroup"] ||
+            ![attr(field,@"AXRole") isEqual:@"AXTextArea"]) return nil;
+    } else if (status != kAXErrorAttributeUnsupported && status != kAXErrorNoValue) return nil;
+    if (firefox && ![attr(field,@"AXEditableAncestor") isEqual:field]) return nil;
+    // Monaco uses a textarea or EditContext. Never type into xterm's input.
+    if (code) {
+        NSArray *classes = attr(field,@"AXDOMClassList");
+        if (![classes containsObject:@"inputarea"] &&
+            ![classes containsObject:@"native-edit-context"]) return nil;
+    }
+    BOOL editor = NO;
     Boolean writable = false;
     if (AXUIElementIsAttributeSettable((__bridge AXUIElementRef)field,kAXValueAttribute,&writable) || !writable) return nil;
     id node = field;
     for (int i=0; node && i<32; ++i) {
         node = attr(node,@"AXParent");
-        if ([attr(node,@"AXRole") isEqual:@"AXWebArea"]) return node;
+        if (code && [attr(node,@"AXDOMClassList") containsObject:@"monaco-editor"]) editor = YES;
+        if ([attr(node,@"AXRole") isEqual:@"AXWebArea"]) return (!code || editor) ? node : nil;
     }
     return nil;
 }
@@ -45,18 +57,21 @@ static NSArray *snapshot(void) {
     NSRunningApplication *app = NSWorkspace.sharedWorkspace.frontmostApplication;
     BOOL terminal = [app.bundleIdentifier isEqual:@"com.apple.Terminal"];
     BOOL chrome = [app.bundleIdentifier isEqual:@"com.google.Chrome"];
-    if (!chrome && !terminal && ![app.bundleIdentifier isEqual:@"com.apple.TextEdit"]) return nil;
+    BOOL firefox = [app.bundleIdentifier isEqual:@"org.mozilla.firefox"];
+    BOOL code = [app.bundleIdentifier isEqual:@"com.microsoft.VSCode"];
+    BOOL web = chrome || firefox || code || [app.bundleIdentifier isEqual:@"com.tinyspeck.slackmacgap"];
+    if (!web && !terminal && ![app.bundleIdentifier isEqual:@"com.apple.TextEdit"]) return nil;
     id ax = CFBridgingRelease(AXUIElementCreateApplication(app.processIdentifier));
     AXUIElementSetMessagingTimeout((__bridge AXUIElementRef)ax, 0.15);
-    if (chrome) {
-        failure = 11;
+    if (web) failure = 11;
+    if (web && !firefox) {
         AXUIElementSetAttributeValue((__bridge AXUIElementRef)ax,CFSTR("AXManualAccessibility"),kCFBooleanTrue);
     }
     id field = attr(ax, @"AXFocusedUIElement");
     NSString *role = attr(field,@"AXRole");
     id window = attr(ax, @"AXFocusedWindow");
     if (!window || ![window isEqual:attr(field,@"AXWindow")] ||
-        !([role isEqual:@"AXTextArea"] || (chrome && [role isEqual:@"AXTextField"]))) return nil;
+        !([role isEqual:@"AXTextArea"] || (web && [role isEqual:@"AXTextField"]))) return nil;
     NSNumber *enabled = attr(field,@"AXEnabled");
     // Terminal exposes AXFocused but omits AXEnabled on its text area.
     if (enabled && ![enabled isEqual:@YES]) return nil;
@@ -70,8 +85,8 @@ static NSArray *snapshot(void) {
         return @[field, window, @(app.processIdentifier), identity];
     }
     if (!enabled) return nil;
-    id document = chrome ? chromeDocument(field) : nil;
-    if (chrome && !document) return nil;
+    id document = web ? webDocument(field,firefox,code) : nil;
+    if (web && !document) return nil;
     Boolean writable = false;
     if (AXUIElementIsAttributeSettable((__bridge AXUIElementRef)field, kAXSelectedTextAttribute, &writable) || !writable) return nil;
     id value = attr(field,@"AXSelectedTextRange");
@@ -81,7 +96,7 @@ static NSArray *snapshot(void) {
     NSNumber *count = attr(field,@"AXNumberOfCharacters");
     if (!count || range.location<0 || range.length<0 || range.location>count.integerValue-range.length) return nil;
     NSArray *selection = @[field, window, @(app.processIdentifier), @(range.location), @(range.length), count];
-    if (!chrome) return selection;
+    if (!web) return selection;
     if (!app.active || ![field isEqual:attr(ax,@"AXFocusedUIElement")]) return nil;
     return [selection arrayByAddingObject:document];
 }
@@ -104,7 +119,7 @@ static int typeLine(NSArray *saved, NSString *text) {
         [text rangeOfCharacterFromSet:NSCharacterSet.controlCharacterSet].location != NSNotFound ||
         [text rangeOfCharacterFromSet:NSCharacterSet.newlineCharacterSet].location != NSNotFound) return 0;
     pid_t pid = [saved[2] intValue];
-    BOOL chrome = saved.count == 7;
+    BOOL web = saved.count == 7;
     NSUInteger pos = 0;
     while (pos < text.length) {
         NSUInteger n = MIN(20, text.length-pos);
@@ -127,8 +142,8 @@ static int typeLine(NSArray *saved, NSString *text) {
         CGEventPostToPid(pid,up);
         CFRelease(down);
         CFRelease(up);
-        if (chrome) {
-            // Chrome applies keyboard events asynchronously. Never repeat an
+        if (web) {
+            // Web editors apply keyboard events asynchronously. Never repeat an
             // event. Continue only after the expected selection change.
             NSMutableArray *expected = [saved mutableCopy];
             expected[3] = @([saved[3] integerValue] + n);
@@ -139,14 +154,16 @@ static int typeLine(NSArray *saved, NSString *text) {
                 [NSThread sleepForTimeInterval:0.01];
                 NSArray *current = snapshot();
                 if ([expected isEqual:current]) { confirmed = YES; break; }
-                if (![saved isEqual:current]) return 3;
+                if (!current || current.count != 7 || ![saved[0] isEqual:current[0]] ||
+                    ![saved[1] isEqual:current[1]] || ![saved[2] isEqual:current[2]] ||
+                    ![saved[6] isEqual:current[6]]) return 3;
             }
             if (!confirmed) return 3;
             saved = expected;
         }
         pos += n;
     }
-    return chrome ? 12 : 2;
+    return web ? 12 : 2;
 }
 int commit_text(const char *utf8) {
     @autoreleasepool {

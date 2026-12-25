@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>VocalType editor checks</title>
+<style>
+body { max-width: 42rem; margin: 3rem auto; font: 18px/1.5 system-ui }
+input, textarea, [contenteditable] { display:block; width:100%; border:1px solid gray; padding:.5rem; font:inherit }
+</style>
+<h1>Editor checks</h1>
+<p>Click a field to select TEST. In the Mac diagnostic build press Control + Option + P once. The last two fields should remain unchanged. Reload to reset.</p>
+<label>Single line<input value="Before TEST after"></label>
+<label>Multiple lines<textarea>Before TEST after</textarea></label>
+Rich text<div contenteditable="true">Before TEST after</div>
+<label>Read only<input readonly value="Before TEST after"></label>
+<label>Password test (dummy text only)<input type="password" autocomplete="off" value="Before TEST after"></label>
+<output aria-live="polite"></output>
+<script>
+const result = document.querySelector("output");
+for (const field of document.querySelectorAll("input, textarea, [contenteditable]")) {
+  field.onclick = () => {
+    if (field.isContentEditable) getSelection().setBaseAndExtent(field.firstChild, 7, field.firstChild, 11);
+    else field.setSelectionRange(7, 11);
+    result.textContent = "Waiting for input";
+  };
+  field.oninput = () => {
+    const exact = (field.value ?? field.textContent) === "Before Café 🌱 after";
+    result.textContent = exact && !field.readOnly && field.type !== "password"
+      ? "Exact replacement" : "Unexpected edit";
+  };
+}
+</script>

@@ -29,6 +29,20 @@ permissions, cancellation and a disposable password field with dummy words.
 There must be no insertion if the destination changes. See the
 [Wayland checklist](adr/kde-wayland.md) before relying on other apps.
 
+## Firefox, Slack, VS Code and terminals
+
+Beta 1 includes experimental Firefox and VS Code insertion. The current
+source adds Slack desktop and restricts VS Code to recognized editor inputs.
+These changes are not in the linked RPM. Native KDE verification is pending.
+Try a blank Firefox textarea, an unsent Slack draft and an untitled VS Code
+text document. Use a single caret without a selection. If accessibility
+does not expose an editable field, review the result in VT. Check for
+partial edits before using Copy.
+
+For a terminal or VS Code integrated terminal, use Record a preview,
+review the complete text, click Copy and paste manually into a draft.
+Check for line breaks before pasting into a shell.
+
 ## Models
 
 Models are per user. No Ollama, compiler or Docker is required.
