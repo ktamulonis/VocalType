@@ -33,30 +33,75 @@ troubleshooting and removal.
 
 ## Try the Mac build
 
-Build prerequisites used on macOS 26.6.2 arm64 include Apple command line
-tools, CMake, Rust 1.91.1 with Clippy and rustfmt, and Node 26.7.0.
-Obtain [multilingual Whisper Base](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-base.bin)
-separately (147,951,465 bytes). The importer checks SHA-256 before replacing
-the installed copy. Quit VocalType before replacing it.
+### Prepare an Apple Silicon Mac
+
+The Mac version builds locally from source. There is no notarized Mac
+installer in the Fedora release. These steps assume access to the private
+GitHub repository. The tested build used macOS 26.6.2 arm64, Node 26.7.0
+and Rust 1.91.1.
+
+Run `xcode-select --install` in Terminal if the Apple Command Line Tools
+are missing. Finish the installation before continuing. Install Node.js
+with npm and CMake, for example with `brew install node cmake` if you use
+[Homebrew](https://brew.sh/). Install Rust with [rustup](https://rustup.rs/),
+then open a new Terminal window.
+
+### Download and check the project
+
+For a new checkout, run the following commands. If you already have a
+checkout, open its directory instead of cloning again.
 
 ```sh
-npm ci
-sh scripts/import.sh ~/Downloads/ggml-base.bin
-npm run check
-# Optional 3.6 GB download for both cleanup profiles. Use 1.7 or 4 for one.
-sh scripts/models.sh
-sh scripts/mac-local.sh
-app=target/release/bundle/macos/VocalType.app
-open "$app"
+git clone https://github.com/ktamulonis/VocalType.git vocal_type
+cd vocal_type
 ```
 
-The local script selects a single Apple Development identity from Keychain.
-If several are installed, set VOCALTYPE_SIGN_ID to the intended certificate
-fingerprint. Reuse the same identity and path for updates. Without a
-certificate, use `npm run tauri -- build --bundles app` and ad hoc sign
-with `codesign --force --sign - "$app"` after setting app as above.
-Ad hoc signing can invalidate Accessibility access on every rebuild.
-No local build is notarized. For development use `npm run tauri dev`.
+Run the remaining commands from the project directory. Stop if any step
+fails. Quit VocalType from the VT menu before replacing an existing build.
+
+```sh
+rustup component add clippy rustfmt
+npm ci
+npm run check
+```
+
+Download [multilingual Whisper Base](https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base.bin)
+(148 MB) to Downloads. Import it once. The script verifies SHA-256 before
+installing it in your user Library.
+
+```sh
+sh scripts/import.sh "$HOME/Downloads/ggml-base.bin"
+```
+
+### Build and launch
+
+Choose **one** signing method. Without an Apple Development certificate,
+use local ad hoc signing. You may need to grant Accessibility again after
+each rebuild.
+
+```sh
+VOCALTYPE_SIGN_ID=- sh scripts/mac-local.sh
+```
+
+If you have a single Apple Development identity in Keychain, run
+`sh scripts/mac-local.sh` instead. For multiple identities, use
+`security find-identity -v -p codesigning` and set `VOCALTYPE_SIGN_ID`
+to the desired fingerprint. Both methods bundle the cleanup worker.
+
+Launch the built app with this command. To reopen it later, use the same
+command from the project directory or double-click the app in Finder.
+Keep the same app path and signing identity for updates.
+
+```sh
+open target/release/bundle/macos/VocalType.app
+```
+
+Optional cleanup models are separate. Run `sh scripts/models.sh 1.7` for
+the smaller model, `sh scripts/models.sh 4` for the larger one, or
+`sh scripts/models.sh` for both (about 3.6 GB). Raw mode needs only Whisper.
+For development use `npm run tauri dev`.
+
+### First recording and permissions
 
 1. Allow microphone access. Choose **Record a preview**, speak for several
    seconds, stop and review. Default input must provide float32 audio.
