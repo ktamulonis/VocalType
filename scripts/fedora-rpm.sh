@@ -11,5 +11,5 @@ if [[ ${1:-} != --package-only ]]; then
 fi
 rpmbuild --define "_topdir $PWD/target/rpm" --define "source_root $PWD" -bb packaging/fedora/vocaltype.spec
 cd target/rpm/RPMS/x86_64
-sha256sum vocaltype-0.1.0-0.3.beta3*.rpm > SHA256SUMS
+sha256sum vocaltype-0.1.0-0.4.beta4*.rpm > SHA256SUMS
 sha256sum --check SHA256SUMS

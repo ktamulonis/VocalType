@@ -1,0 +1,14 @@
+#!/bin/bash
+# Codex supplies the file when the user explicitly opens its external editor.
+set -eu
+[[ $# == 1 && -f "$1" && ! -L "$1" && -O "$1" && -w "$1" ]] || exit 1
+exec </dev/tty 2>/dev/tty
+before=$(sha256sum < "$1")
+text=$(/usr/bin/vocal-type --draft)
+[[ -n "$text" ]] || exit 0
+printf '\n%s\nAppend to the Codex draft? [y/N] ' "$text" >&2
+read -r answer
+[[ $answer == y || $answer == Y ]] || exit 0
+[[ ! -L "$1" && $(sha256sum < "$1") == "$before" ]] || { echo 'Draft changed. No edit made.' >&2; exit 1; }
+if [[ -s "$1" ]]; then text=" $text"; fi
+printf '%s' "$text" >> "$1"

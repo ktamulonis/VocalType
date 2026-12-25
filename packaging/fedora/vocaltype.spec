@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 Name: vocaltype
 Version: 0.1.0
-Release: 0.3.beta3%{?dist}
+Release: 0.4.beta4%{?dist}
 Summary: Offline speech dictation for KDE Plasma (experimental)
 License: MIT AND Apache-2.0
 URL: https://github.com/ktamulonis/VocalType
@@ -23,6 +23,8 @@ for variant in generic avx2; do
   install -Dm755 target/vocal-type-$variant %{buildroot}%{_libexecdir}/vocaltype/vocal-type-$variant
 done
 install -Dm755 target/native/vocal-clean %{buildroot}%{_libexecdir}/vocaltype/vocal-clean
+install -Dm755 packaging/fedora/vocaltype-codex %{buildroot}%{_bindir}/vocaltype-codex
+install -Dm755 packaging/fedora/codex-editor %{buildroot}%{_libexecdir}/vocaltype/codex-editor
 install -Dm755 packaging/fedora/vocaltype-model %{buildroot}%{_bindir}/vocaltype-model
 install -Dm644 models/cleanup.tsv %{buildroot}%{_datadir}/vocaltype/cleanup.tsv
 install -Dm644 packaging/fedora/com.ktamulonis.vocaltype.desktop %{buildroot}%{_datadir}/applications/com.ktamulonis.vocaltype.desktop
@@ -35,6 +37,7 @@ install -Dm644 packaging/fedora/LICENSE.whisper %{buildroot}%{_datadir}/licenses
 %files
 %{_bindir}/vocal-type
 %{_bindir}/vocaltype-model
+%{_bindir}/vocaltype-codex
 %{_libexecdir}/vocaltype
 %{_datadir}/vocaltype
 %{_datadir}/applications/com.ktamulonis.vocaltype.desktop

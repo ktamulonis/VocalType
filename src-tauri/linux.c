@@ -15,26 +15,72 @@ static GDBusConnection *bus;
 static gchar *request, *session;
 static void (*shortcut)(int,bool);
 static bool bound;
+static guint request_timer;
+static GMutex status_lock;
+static char *status_line;
+static void describe(const char *line){
+    g_mutex_lock(&status_lock);
+    g_free(status_line);
+    status_line=g_strdup(line);
+    g_mutex_unlock(&status_lock);
+}
+void shortcut_status(char *out,size_t len){
+    g_mutex_lock(&status_lock);
+    g_strlcpy(out,status_line?status_line:"Click Set up KDE shortcuts to activate dictation for this session.",len);
+    g_mutex_unlock(&status_lock);
+}
+static void show_bindings(GVariant *list){
+    g_auto(GStrv) keys=g_new0(char*,4);
+    for(int i=0;i<3;i++)keys[i]=g_strdup("check Plasma settings");
+    GVariantIter it;
+    const char *id;
+    GVariant *opts;
+    g_variant_iter_init(&it,list);
+    while(g_variant_iter_next(&it,"(&s@a{sv})",&id,&opts)){
+        const char *trigger=NULL;
+        if(g_variant_lookup(opts,"trigger_description","&s",&trigger) && *trigger)
+            for(int i=0;i<3;i++)if(!strcmp(id,ids[i])){
+                g_free(keys[i]);
+                keys[i]=g_strdup(trigger);
+            }
+        g_variant_unref(opts);
+    }
+    g_autofree char *line=g_strdup_printf("Hold: %s · Toggle: %s · Cancel: %s",keys[0],keys[1],keys[2]);
+    describe(line);
+}
 static AtspiAccessible *focus, *target;
 static int caret, count;
 static guint generation, saved_generation;
 static bool listening;
 
 static void reset_session(void) {
+    g_clear_handle_id(&request_timer,g_source_remove);
     g_clear_pointer(&request,g_free);
     g_clear_pointer(&session,g_free);
     bound = false;
+    describe("Shortcuts inactive. Retry setup or check the KDE Global Shortcuts portal.");
     shortcut(-1,false);
 }
 static void owner_changed(GDBusConnection *c, const gchar *sender, const gchar *p,
     const gchar *iface, const gchar *name, GVariant *args, gpointer data) {
-    reset_session();
+    const char *service,*old,*current;
+    g_variant_get(args,"(&s&s&s)",&service,&old,&current);
+    if(*old) reset_session();
 }
 static void portal_signal(GDBusConnection *c,const gchar *sender,const gchar *p,
     const gchar *iface,const gchar *name,GVariant *args,gpointer data) {
     if (!session) return;
     if (!strcmp(name,"Closed")) {
         if (!strcmp(p,session)) reset_session();
+        return;
+    }
+    if (bound && !strcmp(name,"ShortcutsChanged")){
+        const char *handle;
+        g_variant_get_child(args,0,"&o",&handle);
+        if(!strcmp(handle,session)){
+            g_autoptr(GVariant) list=g_variant_get_child_value(args,1);
+            show_bindings(list);
+        }
         return;
     }
     if (!bound || (strcmp(name,"Activated") && strcmp(name,"Deactivated"))) return;
@@ -44,25 +90,50 @@ static void portal_signal(GDBusConnection *c,const gchar *sender,const gchar *p,
     if (strcmp(handle,session)) return;
     for(int i=0;i<3;i++) if (!strcmp(ids[i],id)) shortcut(i,!strcmp(name,"Activated"));
 }
+static gboolean expire_request(gpointer data){
+    request_timer=0;
+    if(request)g_dbus_connection_call(bus,BUS,request,"org.freedesktop.portal.Request","Close",
+        NULL,NULL,G_DBUS_CALL_FLAGS_NONE,2000,NULL,NULL,NULL);
+    reset_session();
+    describe("No reply from KDE. Check for a hidden permission dialog, then retry.");
+    return G_SOURCE_REMOVE;
+}
 static void send_request(const char *method,GVariant *args) {
     // The method only returns a request path. User consent is asynchronous.
+    g_autoptr(GError) error=NULL;
     GVariant *reply = g_dbus_connection_call_sync(bus,BUS,PATH,GLOBAL,method,args,
-        G_VARIANT_TYPE("(o)"),G_DBUS_CALL_FLAGS_NONE,2000,NULL,NULL);
-    if(!reply){reset_session();return;}
+        G_VARIANT_TYPE("(o)"),G_DBUS_CALL_FLAGS_NONE,5000,NULL,&error);
+    if(!reply){
+        reset_session();
+        g_autofree char *remote=g_dbus_error_get_remote_error(error);
+        g_autofree char *line=g_strdup_printf("KDE %s failed (%s). Check xdg-desktop-portal-kde and restart VocalType.",
+            method,remote?remote:"no reply");
+        describe(line);
+        return;
+    }
+    request_timer=g_timeout_add_seconds(90,expire_request,NULL);
     g_variant_get(reply,"(o)",&request);
     g_variant_unref(reply);
 }
 static void response(GDBusConnection *c,const gchar *sender,const gchar *p,
     const gchar *iface,const gchar *name,GVariant *args,gpointer data) {
     if(!request || strcmp(p,request)) return;
+    g_clear_handle_id(&request_timer,g_source_remove);
     g_clear_pointer(&request,g_free);
     guint code;
     g_autoptr(GVariant) values=NULL;
     g_variant_get(args,"(u@a{sv})",&code,&values);
-    if(code){reset_session();return;}
+    if(code){
+        bool binding=session!=NULL;
+        reset_session();
+        describe(code==1?"KDE shortcut setup cancelled. Click setup to retry.":
+            binding?"KDE refused shortcut binding. Check Plasma shortcut settings.":"KDE could not create a shortcut session. Launch from the KDE Applications menu.");
+        return;
+    }
     if(session) {
         g_autoptr(GVariant) shortcuts=g_variant_lookup_value(values,"shortcuts",G_VARIANT_TYPE("a(sa{sv})"));
-        if(!shortcuts || g_variant_n_children(shortcuts)!=3){reset_session();return;}
+        if(!shortcuts || !g_variant_n_children(shortcuts)){reset_session();return;}
+        show_bindings(shortcuts);
         bound=true;
         shortcut(-1,true);
         return;
@@ -79,13 +150,22 @@ static void response(GDBusConnection *c,const gchar *sender,const gchar *p,
         g_variant_builder_add(&opts,"{sv}","preferred_trigger",g_variant_new_string(triggers[i]));
         g_variant_builder_add(&list,"(sa{sv})",ids[i],&opts);
     }
-    send_request("BindShortcuts",g_variant_new("(oa(sa{sv})sa{sv})",session,&list,"",NULL));
+    GVariantBuilder options;
+    g_variant_builder_init(&options,G_VARIANT_TYPE_VARDICT);
+    g_autofree char *token=g_strdup_printf("vtbind%u",g_random_int());
+    g_variant_builder_add(&options,"{sv}","handle_token",g_variant_new_string(token));
+    describe("Approve the shortcuts in Plasma. Check behind this window.");
+    send_request("BindShortcuts",g_variant_new("(oa(sa{sv})sa{sv})",session,&list,"",&options));
 }
 void bind_shortcuts(void) {
-    if(!bus || request || session) return;
+    if(!bus){describe("No session bus. Start VocalType from Plasma.");return;}
+    if(request || session)return;
+    describe("Waiting for KDE shortcut approval…");
     GVariantBuilder opts;
     g_variant_builder_init(&opts,G_VARIANT_TYPE_VARDICT);
     g_autofree char *token = g_strdup_printf("vt%u",g_random_int());
+    g_autofree char *handle=g_strdup_printf("vtcreate%u",g_random_int());
+    g_variant_builder_add(&opts,"{sv}","handle_token",g_variant_new_string(handle));
     g_variant_builder_add(&opts,"{sv}","session_handle_token",g_variant_new_string(token));
     send_request("CreateSession",g_variant_new("(a{sv})",&opts));
 }

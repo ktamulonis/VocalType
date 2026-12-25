@@ -1,6 +1,6 @@
 # Fedora KDE testing build
 
-[Download the Fedora 44 x86-64 prerelease](https://github.com/ktamulonis/VocalType/releases/tag/fedora-v0.1.0-beta.3)
+[Download the Fedora 44 x86-64 Beta 4](https://github.com/ktamulonis/VocalType/releases/tag/fedora-v0.1.0-beta.4)
 for standard DNF-based Fedora KDE.
 Kinoite, ARM, and other distributions have not been tested.
 
@@ -9,7 +9,7 @@ unsigned. Verify its checksum against the release before installation.
 
 ```bash
 cd ~/Downloads
-sha256sum --check SHA256SUMS && sudo dnf install ./vocaltype-0.1.0-0.3.beta3.fc44.x86_64.rpm
+sha256sum --check SHA256SUMS && sudo dnf install ./vocaltype-0.1.0-0.4.beta4.fc44.x86_64.rpm
 ```
 
 Use the same command to upgrade from a previous RPM. Stop if verification fails. Launch VocalType from the Applications menu or
@@ -27,6 +27,34 @@ Keep a single caret with nothing selected. Test focus changes, denied
 permissions, cancellation and a disposable password field with dummy words.
 There must be no insertion if the destination changes. See the
 [Wayland checklist](adr/kde-wayland.md) before relying on other apps.
+
+## KDE shortcut troubleshooting
+
+Beta 4 shows the shortcut descriptions returned by Plasma, including
+changes to assignments. Check System Settings → Keyboard → Shortcuts for
+missing bindings. If the button shows a portal error, run the following
+from the same KDE session and check whether the interface is available.
+
+```bash
+rpm -q vocaltype xdg-desktop-portal xdg-desktop-portal-kde
+busctl --user introspect org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop org.freedesktop.portal.GlobalShortcuts
+```
+
+If the KDE backend is missing, install it with
+`sudo dnf install xdg-desktop-portal-kde`, log out and back in, and
+launch from Applications. A listener for editable fields can be active
+even when the keyboard portal is unavailable.
+
+## Codex CLI on Fedora
+
+Start a new CLI session with `vocaltype-codex` in place of `codex`.
+In the Codex composer, invoke its external editor (normally Ctrl+G).
+Wait for Listening, speak, then press Enter to stop. Type x and Enter
+to discard while recording. Review the transcript and confirm with y
+and Enter to append to the draft. Codex stays in control of submission.
+This optional editor uses raw Whisper, loads the model on each invocation,
+and uses the language saved by the desktop app. It does not require global
+shortcuts. Use the ordinary `codex` command to keep your normal editor.
 
 ## Upgrading a user install
 

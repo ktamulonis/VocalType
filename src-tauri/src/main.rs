@@ -60,6 +60,8 @@ struct Status {
     windows: bool,
     english: bool,
     linux: bool,
+    #[cfg(target_os = "linux")]
+    bindings: String,
     phase: Phase,
     message: &'static str,
     result: String,
@@ -166,6 +168,8 @@ fn status(app: tauri::AppHandle, control: State<Control>) -> Status {
     Status {
         windows: cfg!(windows),
         english: s.english,
+        #[cfg(target_os = "linux")]
+        bindings: linux::bindings(),
         linux: cfg!(target_os = "linux"),
         phase: s.phase,
         message: s.message,
@@ -517,6 +521,14 @@ fn worker(control: Control, rx: mpsc::Receiver<Mode>, path: std::path::PathBuf) 
     }
 }
 fn main() {
+    #[cfg(target_os = "linux")]
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--draft")) {
+        if let Err(e) = linux::draft() {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+        return;
+    }
     #[cfg(windows)]
     windows::dispatch();
     // A fixed, non-recording integration test of both bundled runtimes.

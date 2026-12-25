@@ -19,16 +19,16 @@ does not expose a writable text range.
 
 ## Install on Fedora KDE
 
-Beta 3 targets **Fedora 44 KDE, x86-64** with DNF. Quit VocalType from
+Beta 4 targets **Fedora 44 KDE, x86-64** with DNF. Quit VocalType from
 the tray if upgrading from an earlier RPM. The same steps work for a fresh install.
 
-Open the [beta 3 release](https://github.com/ktamulonis/VocalType/releases/tag/fedora-v0.1.0-beta.3).
+Open the [beta 4 release](https://github.com/ktamulonis/VocalType/releases/tag/fedora-v0.1.0-beta.4).
 Download both the RPM and `SHA256SUMS` to `~/Downloads`. The RPM is unsigned.
 Check the checksum before installing. Stop if verification fails.
 
 ```bash
 cd ~/Downloads
-sha256sum --check SHA256SUMS && sudo dnf install ./vocaltype-0.1.0-0.3.beta3.fc44.x86_64.rpm
+sha256sum --check SHA256SUMS && sudo dnf install ./vocaltype-0.1.0-0.4.beta4.fc44.x86_64.rpm
 ```
 
 If you previously used a user-local build, quit it and check for
@@ -44,6 +44,9 @@ Native Wayland testing is pending. Firefox, Slack and VS Code insertion
 are experimental. For terminals, review the preview and paste manually.
 See the [Fedora guide](docs/fedora.md) for optional cleanup models,
 troubleshooting and removal.
+
+For Codex CLI, start `vocaltype-codex` and use Ctrl+G in its composer.
+See [Fedora shortcut diagnostics and draft editing](docs/fedora.md#kde-shortcut-troubleshooting).
 
 ## Try the Mac build
 

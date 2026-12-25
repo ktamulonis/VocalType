@@ -24,6 +24,18 @@ int main(void){
     session=g_strdup("/test/session");
     event("Activated",session,"hold");
     g_assert_cmpint(held,==,0);
+    GVariantBuilder dict;
+    g_variant_builder_init(&dict,G_VARIANT_TYPE_VARDICT);
+    g_variant_builder_add(&dict,"{sv}","trigger_description",g_variant_new_string("Meta+D"));
+    GVariantBuilder shortcuts;
+    g_variant_builder_init(&shortcuts,G_VARIANT_TYPE("a(sa{sv})"));
+    g_variant_builder_add(&shortcuts,"(sa{sv})","toggle",&dict);
+    g_autoptr(GVariant) list=g_variant_ref_sink(g_variant_builder_end(&shortcuts));
+    show_bindings(list);
+    char status[512];
+    shortcut_status(status,sizeof(status));
+    g_assert_nonnull(strstr(status,"Toggle: Meta+D"));
+    g_assert_nonnull(strstr(status,"Hold: check Plasma settings"));
     bound=true;
     event("Activated","/wrong","hold");
     event("Activated",session,"unknown");

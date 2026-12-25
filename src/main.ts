@@ -5,6 +5,7 @@ import "./style.css"
 interface Status {
   windows:boolean
   english:boolean
+  bindings:string
   linux:boolean
   phase: "Idle"|"Loading"|"Recording"|"Starting"|"Stopping"|"Processing"|"Cancelled"|"Unavailable"
   result:string
@@ -56,7 +57,7 @@ class Studio extends Controller {
       if(s.linux){
         get("model-help").hidden=s.phase!=="Unavailable"
         button("bind").disabled=s.shortcuts||s.phase!=="Idle"
-        get("portal").textContent=s.shortcuts?"KDE shortcuts bound. Use the keys chosen in Plasma.":"Shortcuts inactive. Hold, toggle and cancel require KDE portal approval."
+        get("portal").textContent=s.bindings
         get("atspi").textContent=s.access?"Accessibility listener active. Direct insertion is experimental.":"No accessibility listener. Use preview and Copy."
       }
       const preview=get("preview") as HTMLInputElement

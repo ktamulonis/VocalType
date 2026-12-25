@@ -1,0 +1,5 @@
+#!/bin/bash
+# Scope the draft editor to this Codex session.
+export VISUAL=/usr/libexec/vocaltype/codex-editor
+export EDITOR="$VISUAL"
+exec codex "$@"
