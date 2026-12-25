@@ -62,7 +62,9 @@ static NSArray *snapshot(void) {
     BOOL firefox = [app.bundleIdentifier isEqual:@"org.mozilla.firefox"];
     BOOL code = [app.bundleIdentifier isEqual:@"com.microsoft.VSCode"];
     BOOL web = chrome || firefox || code || [app.bundleIdentifier isEqual:@"com.tinyspeck.slackmacgap"];
-    if (!web && !terminal && !studio && ![app.bundleIdentifier isEqual:@"com.apple.TextEdit"]) return nil;
+    BOOL notes = [app.bundleIdentifier isEqual:@"com.apple.Notes"];
+    if (!web && !terminal && !studio && !notes &&
+        ![app.bundleIdentifier isEqual:@"com.apple.TextEdit"]) return nil;
     id ax = CFBridgingRelease(AXUIElementCreateApplication(app.processIdentifier));
     AXUIElementSetMessagingTimeout((__bridge AXUIElementRef)ax, 0.15);
     if (web || studio) failure = 11;
@@ -87,6 +89,8 @@ static NSArray *snapshot(void) {
         return @[field, window, @(app.processIdentifier), identity];
     }
     if (!enabled) return nil;
+    if (notes && (![attr(field,@"AXFocused") isEqual:@YES] ||
+        IsSecureEventInputEnabled() || [attr(field,@"AXProtectedContent") boolValue])) return nil;
     // Only native multiline text areas in Studio. Never post game or command keys.
     if (studio && (IsSecureEventInputEnabled() ||
         ![attr(field,@"AXFocused") isEqual:@YES] ||
