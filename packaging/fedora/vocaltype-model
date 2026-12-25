@@ -1,0 +1,32 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+dir="${XDG_DATA_HOME:-$HOME/.local/share}/com.ktamulonis.vocaltype"
+mkdir -p "$dir"
+case "${1:-}" in
+  base)
+    file=ggml-base.bin
+    url=https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/$file
+    bytes=147951465
+    sha=60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe ;;
+  1.7|4)
+    read -r size owner rev bytes sha < <(awk -v wanted="$1" '$1==wanted' /usr/share/vocaltype/cleanup.tsv)
+    file="Qwen3-${size}B-Q4_K_M.gguf"
+    url="https://huggingface.co/$owner/Qwen3-${size}B-GGUF/resolve/$rev/$file" ;;
+  *) echo "Usage: vocaltype-model base|1.7|4 [local-model-file]" >&2; exit 2 ;;
+esac
+verify() {
+  [[ -f "$1" && ! -L "$1" && "$(stat -c %s "$1")" == "$bytes" ]] &&
+    [[ "$(sha256sum < "$1" | cut -d' ' -f1)" == "$sha" ]]
+}
+if verify "$dir/$file"; then echo "$file is ready"; exit 0; fi
+tmp=$(mktemp "$dir/.model.XXXXXXXX")
+trap 'rm -f "$tmp"' EXIT
+if [[ $# == 2 ]]; then
+  cp -- "$2" "$tmp"
+else
+  curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 20 --max-time 1800 --max-filesize "$bytes" "$url" -o "$tmp"
+fi
+verify "$tmp" || { echo 'Unexpected model size or checksum' >&2; exit 1; }
+mv -T "$tmp" "$dir/$file"
+echo "Verified $file"

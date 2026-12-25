@@ -3,6 +3,7 @@ import {invoke} from "@tauri-apps/api/core"
 import "./style.css"
 
 interface Status {
+  linux:boolean
   phase: "Idle"|"Loading"|"Recording"|"Starting"|"Stopping"|"Processing"|"Cancelled"|"Unavailable"
   result:string
   original:boolean
@@ -40,7 +41,16 @@ class Studio extends Controller {
       button("record").textContent=s.phase==="Recording"?"Stop recording":"Record a preview"
       button("cancel").disabled=!["Recording","Starting","Processing","Stopping"].includes(s.phase)
       get("conflict").hidden=s.shortcuts
-      get("permission").hidden=s.access
+      get("permission").hidden=s.linux||s.access
+      get("mac").hidden=s.linux
+      get("live").hidden=s.linux
+      get("fedora").hidden=!s.linux
+      if(s.linux){
+        get("install-base").hidden=get("model-help").hidden=s.phase!=="Unavailable"
+        button("bind").disabled=s.shortcuts||s.phase!=="Idle"
+        get("portal").textContent=s.shortcuts?"KDE shortcuts bound. Use the keys chosen in Plasma.":"Shortcuts inactive. Hold, toggle and cancel require KDE portal approval."
+        get("atspi").textContent=s.access?"Accessibility listener active. Direct insertion is experimental.":"No accessibility listener. Use preview and Copy."
+      }
       const preview=get("preview") as HTMLInputElement
       preview.checked=s.preview
       preview.disabled=s.phase!=="Idle"

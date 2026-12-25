@@ -23,9 +23,21 @@ impl Recording {
         let input = device
             .default_input_config()
             .map_err(|_| "Check your microphone.")?;
-        if input.sample_format() != cpal::SampleFormat::F32 {
-            return Err("Choose a float audio input.");
+        match input.sample_format() {
+            cpal::SampleFormat::F32 => Self::open::<f32>(device, input),
+            cpal::SampleFormat::I16 => Self::open::<i16>(device, input),
+            cpal::SampleFormat::U16 => Self::open::<u16>(device, input),
+            cpal::SampleFormat::I32 => Self::open::<i32>(device, input),
+            _ => Err("Unsupported microphone sample format."),
         }
+    }
+    fn open<T: cpal::SizedSample>(
+        device: cpal::Device,
+        input: cpal::SupportedStreamConfig,
+    ) -> Result<Self>
+    where
+        f32: cpal::FromSample<T>,
+    {
         let config = input.config();
         let rate = config.sample_rate.0;
         if !(16000..=192000).contains(&rate) || config.channels == 0 {
@@ -47,13 +59,14 @@ impl Recording {
         let stream = device
             .build_input_stream(
                 &config,
-                move |data: &[f32], _| {
+                move |data: &[T], _| {
                     let mut peak = 0f32;
                     for frame in data.chunks_exact(channels) {
                         if offset == buf.len() {
                             return overflow.store(true, Relaxed);
                         }
-                        let s = frame.iter().sum::<f32>() / channels as f32;
+                        let s = frame.iter().map(|x| x.to_sample::<f32>()).sum::<f32>()
+                            / channels as f32;
                         peak = peak.max(s.abs());
                         buf[offset].store(s.to_bits(), Relaxed);
                         offset += 1;

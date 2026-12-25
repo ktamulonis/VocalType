@@ -1,5 +1,7 @@
 # VocalType
 
+**Fedora KDE** · [Download and install the x86-64 test RPM](docs/fedora.md).
+
 Offline dictation for Apple Silicon, early development build. Raw recognition
 runs in-process with Whisper Base. No account, Ollama or network service.
 Optional local cleanup runs in a bundled llama.cpp worker. The original specification is in [PLAN.md](PLAN.md). See [TASKS.md](TASKS.md)

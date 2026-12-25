@@ -59,6 +59,9 @@ impl Engine {
         backend: &'static str,
         cancel: &impl Fn() -> bool,
     ) -> Option<Self> {
+        #[cfg(target_os = "linux")]
+        let exe = Path::new("/usr/libexec/vocaltype/vocal-clean");
+        #[cfg(not(target_os = "linux"))]
         let exe = std::env::current_exe().ok()?.with_file_name("vocal-clean");
         let mut child = Command::new(exe)
             .arg(path)
@@ -91,7 +94,10 @@ impl Engine {
     }
     fn receive(&self, cancel: &impl Fn() -> bool) -> Option<String> {
         let start = Instant::now();
-        while !cancel() && start.elapsed() < Duration::from_secs(10) {
+        // The baseline Linux CPU path can exceed ten seconds on slow
+        // hardware. Cancellation still polls every 40 ms.
+        let limit = if cfg!(target_os = "linux") { 60 } else { 10 };
+        while !cancel() && start.elapsed() < Duration::from_secs(limit) {
             match self.output.recv_timeout(Duration::from_millis(40)) {
                 Ok(text) => return Some(text),
                 Err(RecvTimeoutError::Disconnected) => break,
@@ -127,7 +133,11 @@ impl Cleaner {
         if self.0.as_ref().is_none_or(|e| e.size != size) {
             self.0 = None;
             let path = verified(dir, size)?;
-            for backend in ["metal", "cpu"] {
+            for &backend in if cfg!(target_os = "linux") {
+                &["cpu"][..]
+            } else {
+                &["metal", "cpu"][..]
+            } {
                 if cancel() {
                     return None;
                 }

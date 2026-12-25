@@ -30,3 +30,5 @@
 - [ ] Validate real multilingual microphone-to-insertion latency with Clean enabled, improve self-correction handling and measure whole-app memory.
 - [x] Mac Chrome local input, textarea and contenteditable selection replacement, password and read-only blocking, signed shortcut probe and guest practice page.
 - [ ] Verify native chat and mail sites, undo, site formatting and interruption behavior in Chrome.
+- [x] Fedora 43 x86-64 test RPM, CPU native builds, checksum, second-container install, Base import and headless app startup.
+- [ ] Verify real Fedora KDE Wayland portal, mic, tray, insertion and recovery matrix before release. No selection replacement in beta 1.

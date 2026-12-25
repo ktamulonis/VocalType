@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=VocalType
+Comment=Dictate locally with Whisper and optional Qwen cleanup
+Exec=/usr/bin/vocal-type
+Icon=com.ktamulonis.vocaltype
+Terminal=false
+Categories=Utility;Accessibility;
+StartupNotify=true

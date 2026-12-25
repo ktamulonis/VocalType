@@ -6,13 +6,17 @@ rust-version="1.91"
 [build-dependencies]
 tauri-build= { version = "2", features = [] }
 cc="1"
+pkg-config="0.3"
 [dependencies]
 tauri= {version="2",features= ["tray-icon"] }
-tauri-plugin-global-shortcut="2"
 cpal="0.16"
-whisper-rs= {version="0.16",features= ["metal"] }
+whisper-rs="0.16"
 sha2="0.10"
 serde= {version="1",features= ["derive"] }
 
 [features]
 custom-protocol= ["tauri/custom-protocol"]
+
+[target.'cfg(target_os = "macos")'.dependencies]
+tauri-plugin-global-shortcut="2"
+whisper-rs={version="0.16",features=["metal"]}

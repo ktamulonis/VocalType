@@ -12,6 +12,11 @@ use std::{
     time::{Duration, Instant},
 };
 use tauri::{Manager, State, menu::MenuBuilder, tray::TrayIconBuilder};
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+use linux::{capture, indicator};
+#[cfg(target_os = "macos")]
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 unsafe extern "C" {
@@ -19,11 +24,16 @@ unsafe extern "C" {
     fn open_accessibility();
     fn trusted(prompt: bool) -> bool;
     fn microphone(prompt: bool) -> bool;
+    #[cfg(target_os = "macos")]
     fn diagnose() -> i32;
+    #[cfg(target_os = "macos")]
     fn capture() -> bool;
     fn commit_text(s: *const c_char) -> i32;
+    #[cfg(target_os = "macos")]
     fn show_draft(text: *const c_char);
+    #[cfg(target_os = "macos")]
     fn indicator(level: i32);
+    #[cfg(target_os = "macos")]
     fn notice(message: *const c_char);
 }
 #[derive(Default, PartialEq, Clone, Copy, serde::Serialize)]
@@ -40,6 +50,7 @@ enum Phase {
 }
 #[derive(Default, serde::Serialize)]
 struct Status {
+    linux: bool,
     phase: Phase,
     message: &'static str,
     result: String,
@@ -63,6 +74,8 @@ enum Mode {
     Toggle,
     Preview,
     Probe,
+    #[cfg(target_os = "linux")]
+    Install,
 }
 #[derive(Clone)]
 struct Control {
@@ -130,11 +143,15 @@ impl Control {
 fn status(app: tauri::AppHandle, control: State<Control>) -> Status {
     let s = control.status.lock().unwrap();
     if std::env::var_os("VOCALTYPE_SMOKE").is_some() && s.phase != Phase::Loading {
-        let ready = s.phase == Phase::Idle && s.shortcuts;
-        eprintln!("WebView IPC active. Model ready and shortcuts registered = {ready}");
+        let ready = s.phase == Phase::Idle && (cfg!(target_os = "linux") || s.shortcuts);
+        eprintln!(
+            "WebView IPC active. Ready = {ready}, shortcuts = {}",
+            s.shortcuts
+        );
         app.exit(if ready { 0 } else { 1 });
     }
     Status {
+        linux: cfg!(target_os = "linux"),
         phase: s.phase,
         message: s.message,
         result: s.result.clone(),
@@ -151,6 +168,16 @@ fn status(app: tauri::AppHandle, control: State<Control>) -> Status {
 #[tauri::command]
 fn action(control: State<Control>, name: String) {
     match name.as_str() {
+        #[cfg(target_os = "linux")]
+        "bind" => linux::ready(),
+        #[cfg(target_os = "linux")]
+        "install-base" => {
+            let mut s = control.status.lock().unwrap();
+            if s.phase == Phase::Unavailable && control.tx.try_send(Mode::Install).is_ok() {
+                s.phase = Phase::Loading;
+                s.message = "Downloading and verifying Whisper Base…";
+            }
+        }
         "mic" => {
             unsafe { microphone(true) };
         }
@@ -207,8 +234,9 @@ fn session(
     ctx: &whisper_rs::WhisperContext,
 ) -> speech::Result<String> {
     if mode != Mode::Preview {
-        let captured = unsafe { capture() };
-        if !captured && !unsafe { trusted(false) } {
+        let _captured = unsafe { capture() };
+        #[cfg(target_os = "macos")]
+        if !_captured && !unsafe { trusted(false) } {
             let warning = c"Enable VocalType in Accessibility for direct typing.";
             unsafe { notice(warning.as_ptr()) }
         }
@@ -242,7 +270,12 @@ fn session(
                 {
                     let state = status.lock().unwrap();
                     if state.phase == Phase::Recording {
-                        unsafe { show_draft(value.as_ptr()) }
+                        #[cfg(target_os = "macos")]
+                        unsafe {
+                            show_draft(value.as_ptr())
+                        }
+                        #[cfg(target_os = "linux")]
+                        let _ = value;
                     }
                 }
             }
@@ -286,6 +319,7 @@ fn session(
 }
 fn destination_error(code: i32) -> &'static str {
     match code {
+        13 => "No verified editable caret. Copy the result here.",
         6 => "Enable VocalType in System Settings → Privacy & Security → Accessibility.",
         7 => "Focus a Chrome web field, a Codex draft in Terminal or a TextEdit document.",
         11 => "Chrome field unavailable or protected. Review your text in VT.",
@@ -320,6 +354,7 @@ fn finish(s: &mut Status, result: speech::Result<String>, insert: impl FnOnce(&s
                 }
                 match outcome {
                     1 => "Inserted into TextEdit.",
+                    14 => "Insertion requested. Check the destination before copying.",
                     12 => "Inserted into Chrome.",
                     2 => "Typing sent to Codex. Check the draft before sending.",
                     3 => "Insertion may be partial. Check the destination before copying.",
@@ -334,6 +369,24 @@ fn finish(s: &mut Status, result: speech::Result<String>, insert: impl FnOnce(&s
 }
 fn worker(control: Control, rx: mpsc::Receiver<Mode>, path: std::path::PathBuf) {
     whisper_rs::install_logging_hooks();
+    #[cfg(target_os = "linux")]
+    let ctx = loop {
+        if let Ok(ctx) = speech::load(&path, false) {
+            break ctx;
+        }
+        {
+            let mut s = control.status.lock().unwrap();
+            s.phase = Phase::Unavailable;
+            s.message = "Whisper Base missing or invalid. Check your connection or import the model offline.";
+        }
+        if !matches!(rx.recv(), Ok(Mode::Install)) {
+            return;
+        }
+        let _ = std::process::Command::new("/usr/bin/vocaltype-model")
+            .arg("base")
+            .status();
+    };
+    #[cfg(target_os = "macos")]
     let ctx = match speech::load(&path, false) {
         Ok(ctx) => ctx,
         Err(e) => {
@@ -368,7 +421,11 @@ fn worker(control: Control, rx: mpsc::Receiver<Mode>, path: std::path::PathBuf) 
             && let Ok(raw) = &result
         {
             unsafe { indicator(-3) }
-            control.status.lock().unwrap().message = "Cleaning up locally…";
+            control.status.lock().unwrap().message = if cfg!(target_os = "linux") {
+                "Cleaning locally on CPU… Cancel to discard."
+            } else {
+                "Cleaning up locally…"
+            };
             let clean = cleaner.clean(path.parent().unwrap(), profile, raw, || {
                 control.status.lock().unwrap().phase == Phase::Cancelled
             });
@@ -388,24 +445,48 @@ fn worker(control: Control, rx: mpsc::Receiver<Mode>, path: std::path::PathBuf) 
             }
         }
         unsafe { indicator(-1) }
-        let mut s = control.status.lock().unwrap();
-        finish(&mut s, result, |text| {
-            if mode == Mode::Preview {
-                4
-            } else {
-                CString::new(text).map_or(0, |t| unsafe { commit_text(t.as_ptr()) })
+        let control = control.clone();
+        let complete = move || {
+            let mut s = control.status.lock().unwrap();
+            finish(&mut s, result, |text| {
+                if mode == Mode::Preview {
+                    4
+                } else {
+                    CString::new(text).map_or(0, |t| unsafe { commit_text(t.as_ptr()) })
+                }
+            });
+            unsafe { commit_text(std::ptr::null()) };
+            #[cfg(target_os = "linux")]
+            if !s.result.is_empty() && !s.message.starts_with("Insertion requested") {
+                drop(s);
+                linux::present();
             }
-        });
-        unsafe { commit_text(std::ptr::null()) };
-        if mode != Mode::Preview && !s.result.is_empty() && !s.message.starts_with("Typing sent") {
-            let message = CString::new(s.message).unwrap();
-            unsafe { notice(message.as_ptr()) }
-        }
+            #[cfg(target_os = "macos")]
+            if mode != Mode::Preview
+                && !s.result.is_empty()
+                && !s.message.starts_with("Typing sent")
+            {
+                let message = CString::new(s.message).unwrap();
+                unsafe { notice(message.as_ptr()) }
+            }
+        };
+        #[cfg(target_os = "linux")]
+        linux::on_main(complete);
+        #[cfg(target_os = "macos")]
+        complete();
     }
 }
 fn main() {
     // A fixed, non-recording integration test of both bundled runtimes.
     if std::env::args().nth(1).as_deref() == Some("--check-clean") {
+        #[cfg(target_os = "linux")]
+        let dir = std::env::var_os("XDG_DATA_HOME")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| {
+                std::path::PathBuf::from(std::env::var_os("HOME").unwrap()).join(".local/share")
+            })
+            .join("com.ktamulonis.vocaltype");
+        #[cfg(target_os = "macos")]
         let dir = std::path::PathBuf::from(std::env::var_os("HOME").unwrap())
             .join("Library/Application Support/com.ktamulonis.vocaltype");
         whisper_rs::install_logging_hooks();
@@ -427,6 +508,7 @@ fn main() {
         }
         return;
     }
+    #[cfg(target_os = "macos")]
     if std::env::args().nth(1).as_deref() == Some("--check-focus") {
         match unsafe { diagnose() } {
             1 => println!("TextEdit destination verified."),
@@ -443,15 +525,15 @@ fn main() {
     let c = Control {
         status: Arc::new(Mutex::new(Status {
             message: "Loading Whisper Base…",
-            shortcuts: true,
+            shortcuts: cfg!(target_os = "macos"),
             ..Default::default()
         })),
         tx,
     };
-    tauri::Builder::default()
-        .manage(c.clone())
-        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![status, action])
+    let app = tauri::Builder::default().manage(c.clone());
+    #[cfg(target_os = "macos")]
+    let app = app.plugin(tauri_plugin_global_shortcut::Builder::new().build());
+    app.invoke_handler(tauri::generate_handler![status, action])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
@@ -467,7 +549,10 @@ fn main() {
                 .quit()
                 .build()?;
             let tray = c.clone();
-            TrayIconBuilder::new()
+            let builder = TrayIconBuilder::with_id("status");
+            #[cfg(target_os = "linux")]
+            let builder = builder.icon(app.default_window_icon().unwrap().clone());
+            builder
                 .title("VT")
                 .menu(&menu)
                 .on_menu_event(move |app, event| match event.id.as_ref() {
@@ -482,6 +567,9 @@ fn main() {
                     _ => (),
                 })
                 .build(app)?;
+            #[cfg(target_os = "linux")]
+            linux::setup(app.handle());
+            #[cfg(target_os = "macos")]
             for (i, key) in [
                 "Control+Alt+Space",
                 "Control+Alt+KeyD",
