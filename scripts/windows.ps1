@@ -16,8 +16,26 @@ if ((Get-FileHash $archive).Hash -ne '37b7738ab4410424bc0534720c39b9cfd0157f2ee9
 tar.exe -xzf $archive -C target
 cmake -S native -B target/native -G 'Visual Studio 17 2022' -A x64 "-DLLAMA_SOURCE=$PWD/target/llama.cpp-1.2.0"
 cmake --build target/native --target vocal-clean --config Release --parallel 4
+New-Item -ItemType Directory -Force target/windows-engines | Out-Null
+cmake -S native -B target/native-fast -G 'Visual Studio 17 2022' -A x64 "-DLLAMA_SOURCE=$PWD/target/llama.cpp-1.2.0" -DGGML_AVX2=ON -DGGML_AVX=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON -DGGML_SSE42=ON
+cmake --build target/native-fast --target vocal-clean --config Release --parallel 4
+Copy-Item target/native-fast/Release/vocal-clean.exe target/windows-engines/vocal-clean-avx2.exe -Force
+foreach ($variant in 'ON','OFF') {
+    foreach ($flag in 'AVX','AVX2','FMA','F16C','BMI2','SSE42') {
+        Set-Item "Env:GGML_$flag" $variant
+    }
+    # Each variant needs its own fresh CMake configuration.
+    cargo clean --release -p whisper-rs-sys
+    if ($variant -eq 'ON') {
+        cargo build --release --locked --features custom-protocol
+        Copy-Item target/release/vocal-type.exe target/windows-engines/vocal-type-avx2.exe -Force
+    }
+    if ($env:VT_BENCHMARK -eq '1') {
+        cargo test --release --locked --features custom-protocol speech::tests::latency -- --ignored --nocapture
+    }
+}
 cargo test --release --locked --features custom-protocol
-npm.cmd run tauri -- build --bundles nsis -- --locked
+npm.cmd run tauri -- build --config src-tauri/windows-package.json --bundles nsis -- --locked
 $out = New-Item -Force -ItemType Directory target/windows-out
 $setup = Get-ChildItem target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
 if (!$setup) { throw 'Installer missing' }

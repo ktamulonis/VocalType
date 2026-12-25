@@ -34,9 +34,11 @@ jobs:
             ~/.cargo/registry
             target/release
             target/native
+            target/native-fast
           key: win-msvc-v1-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
           restore-keys: win-msvc-v1-${{ hashFiles('Cargo.lock') }}-
       - run: npm ci
+      - run: ./scripts/windows-benchmark.ps1
       - run: ./scripts/windows.ps1
       - run: ./scripts/windows-smoke.ps1
       - uses: actions/upload-artifact@v4

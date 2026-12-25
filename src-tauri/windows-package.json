@@ -1,0 +1,8 @@
+{
+  "bundle": {
+    "resources": {
+      "../target/windows-engines/vocal-type-avx2.exe": "vocal-type-avx2.exe",
+      "../target/windows-engines/vocal-clean-avx2.exe": "vocal-clean-avx2.exe"
+    }
+  }
+}

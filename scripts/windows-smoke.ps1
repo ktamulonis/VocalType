@@ -13,11 +13,17 @@ if (!(Test-Path $worker)) { throw 'Missing cleanup worker' }
 $check = Start-Process $worker -Wait -PassThru
 if ($check.ExitCode -ne 2) { throw 'Worker startup failed' }
 $model = Join-Path $data 'ggml-base.bin'
-curl.exe -fsSL --retry 3 --max-time 180 https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base.bin -o $model
+Copy-Item $env:MODEL $model
 if ((Get-FileHash $model).Hash -ne '60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe') { throw 'Whisper checksum mismatch' }
 $env:VOCALTYPE_SMOKE = '1'
 $exe = Get-ChildItem "$dir/*.exe" | Where-Object { $_.BaseName -in @('vocal-type','VocalType') }
 if (!$exe) { throw 'Missing app executable' }
+foreach ($file in 'vocal-type-avx2.exe','vocal-clean-avx2.exe') {
+    if (!(Test-Path "$dir/$file")) { throw "Missing $file" }
+}
+foreach ($mode in 'auto','fallback') {
+if ($mode -eq 'fallback') { $env:VOCALTYPE_GENERIC = '1' }
 $process = Start-Process $exe.FullName -PassThru
 if (!$process.WaitForExit(90000) -or $process.ExitCode -ne 0) { throw 'WebView, model or shortcut startup failed' }
 Write-Output 'Verified installed worker startup, Whisper Base, WebView IPC and shortcut registration.'
+}

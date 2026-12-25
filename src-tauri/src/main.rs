@@ -157,6 +157,10 @@ fn status(app: tauri::AppHandle, control: State<Control>) -> Status {
             "WebView IPC active. Ready = {ready}, shortcuts = {}",
             s.shortcuts
         );
+        #[cfg(windows)]
+        let ready = ready
+            && (std::env::var_os("VT_BENCHMARK").is_none()
+                || windows::accelerated_build() == std::env::var_os("VOCALTYPE_GENERIC").is_none());
         app.exit(if ready { 0 } else { 1 });
     }
     Status {
@@ -428,6 +432,14 @@ fn worker(control: Control, rx: mpsc::Receiver<Mode>, path: std::path::PathBuf) 
         let mut s = control.status.lock().unwrap();
         s.phase = Phase::Idle;
         s.message = "Ready for dictation.";
+        #[cfg(windows)]
+        {
+            s.message = if windows::accelerated_build() {
+                "Ready for dictation · AVX2"
+            } else {
+                "Ready for dictation · Standard CPU"
+            };
+        }
     }
     let mut cleaner = cleanup::Cleaner::default();
     loop {
@@ -505,6 +517,8 @@ fn worker(control: Control, rx: mpsc::Receiver<Mode>, path: std::path::PathBuf) 
     }
 }
 fn main() {
+    #[cfg(windows)]
+    windows::dispatch();
     // A fixed, non-recording integration test of both bundled runtimes.
     if std::env::args().nth(1).as_deref() == Some("--check-clean") {
         #[cfg(target_os = "linux")]

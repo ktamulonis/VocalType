@@ -64,7 +64,11 @@ impl Engine {
         #[cfg(not(target_os = "linux"))]
         let exe = std::env::current_exe().ok()?.with_file_name("vocal-clean");
         #[cfg(windows)]
-        let exe = exe.with_extension("exe");
+        let exe = if crate::windows::accelerated_build() {
+            exe.with_file_name("vocal-clean-avx2.exe")
+        } else {
+            exe.with_extension("exe")
+        };
         let mut command = Command::new(exe);
         #[cfg(windows)]
         {

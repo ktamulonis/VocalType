@@ -51,6 +51,37 @@ pub fn voiced(pcm: &[f32]) -> bool {
 mod tests {
     use super::*;
     #[test]
+    #[ignore = "benchmark with the pinned speech fixture and Base model"]
+    fn latency() {
+        whisper_rs::install_logging_hooks();
+        let ctx = load(
+            std::path::Path::new(&std::env::var("MODEL").unwrap()),
+            false,
+        )
+        .unwrap();
+        let bytes = std::fs::read("../target/jfk.pcm").unwrap();
+        let pcm: Vec<_> = bytes
+            .chunks_exact(2)
+            .map(|v| i16::from_le_bytes([v[0], v[1]]) as f32 / 32768.)
+            .collect();
+        assert_eq!(pcm.len(), 11 * 16000);
+        for english in [true, false] {
+            let mut times = Vec::new();
+            for _ in 0..3 {
+                let start = std::time::Instant::now();
+                let text = recognize(&ctx, &pcm[6 * 16000..], english).unwrap();
+                times.push(start.elapsed().as_millis());
+                assert!(text.to_lowercase().contains("country"));
+            }
+            times.sort_unstable();
+            println!(
+                "VT_BENCH avx2={} english={english} clip_ms=5000 median_ms={} runs={times:?}",
+                option_env!("GGML_AVX2").unwrap_or("OFF"),
+                times[1]
+            );
+        }
+    }
+    #[test]
     fn silence() {
         assert!(!voiced(&[0.; 16000]));
         assert!(!voiced(&[1.; 320]));

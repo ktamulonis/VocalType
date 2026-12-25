@@ -25,3 +25,33 @@ pub fn download(path: &Path) {
     }
     let _ = std::fs::remove_file(temp);
 }
+
+// Only the baseline executable launches a sibling. Detect OS support for
+// extended registers as well as the instruction sets used by /arch:AVX2.
+pub fn accelerated_build() -> bool {
+    option_env!("GGML_AVX2") == Some("ON")
+}
+
+pub fn dispatch() {
+    if accelerated_build() || std::env::var_os("VOCALTYPE_GENERIC").is_some() {
+        return;
+    }
+    #[cfg(target_arch = "x86_64")]
+    if is_x86_feature_detected!("avx2")
+        && is_x86_feature_detected!("avx")
+        && is_x86_feature_detected!("fma")
+        && is_x86_feature_detected!("f16c")
+        && is_x86_feature_detected!("bmi1")
+        && is_x86_feature_detected!("bmi2")
+        && is_x86_feature_detected!("sse4.2")
+        && is_x86_feature_detected!("lzcnt")
+        && is_x86_feature_detected!("popcnt")
+        && let Ok(exe) = std::env::current_exe()
+        && let Ok(mut child) = Command::new(exe.with_file_name("vocal-type-avx2.exe"))
+            .args(std::env::args_os().skip(1))
+            .spawn()
+    {
+        // Never retry after a running process exits. It may have already typed.
+        std::process::exit(child.wait().ok().and_then(|s| s.code()).unwrap_or(1));
+    }
+}
