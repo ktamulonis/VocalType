@@ -67,7 +67,7 @@ static NSArray *snapshot(void) {
         ![app.bundleIdentifier isEqual:@"com.apple.TextEdit"]) return nil;
     id ax = CFBridgingRelease(AXUIElementCreateApplication(app.processIdentifier));
     AXUIElementSetMessagingTimeout((__bridge AXUIElementRef)ax, 0.15);
-    if (web || studio) failure = 11;
+    if (web || studio || notes) failure = 11;
     if (web && !firefox) {
         AXUIElementSetAttributeValue((__bridge AXUIElementRef)ax,CFSTR("AXManualAccessibility"),kCFBooleanTrue);
     }
@@ -77,7 +77,7 @@ static NSArray *snapshot(void) {
     if (!window || ![window isEqual:attr(field,@"AXWindow")] ||
         !([role isEqual:@"AXTextArea"] || (web && [role isEqual:@"AXTextField"]))) return nil;
     NSNumber *enabled = attr(field,@"AXEnabled");
-    // Terminal exposes AXFocused but omits AXEnabled on its text area.
+    // Notes and Terminal can omit AXEnabled. Always reject an explicit false.
     if (enabled && ![enabled isEqual:@YES]) return nil;
     if (terminal) {
         if (![attr(field,@"AXFocused") isEqual:@YES]) return nil;
@@ -88,8 +88,9 @@ static NSArray *snapshot(void) {
             ![window isEqual:attr(ax,@"AXFocusedWindow")]) return nil;
         return @[field, window, @(app.processIdentifier), identity];
     }
-    if (!enabled) return nil;
-    if (notes && (![attr(field,@"AXFocused") isEqual:@YES] ||
+    if (!enabled && !notes) return nil;
+    if (notes && (!app.active || ![attr(field,@"AXFocused") isEqual:@YES] ||
+        [attr(field,@"AXSubrole") isEqual:@"AXSecureTextField"] ||
         IsSecureEventInputEnabled() || [attr(field,@"AXProtectedContent") boolValue])) return nil;
     // Only native multiline text areas in Studio. Never post game or command keys.
     if (studio && (IsSecureEventInputEnabled() ||
