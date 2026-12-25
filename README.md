@@ -1,11 +1,21 @@
 # VocalType
 
-[Install on Fedora KDE](#install-on-fedora-kde) · [Try the Mac build](#try-the-mac-build)
+[Install on Fedora KDE](#install-on-fedora-kde) · [Try the Mac build](#try-the-mac-build) · [Windows x64](docs/windows.md) · [Roblox Studio](docs/roblox-studio.md)
 
-Offline dictation for Apple Silicon, early development build. Raw recognition
+Offline dictation for Apple Silicon, Fedora KDE and Windows x64 (early builds). Raw recognition
 runs in-process with Whisper Base. No account, Ollama or network service.
 Optional local cleanup runs in a bundled llama.cpp worker. The original specification is in [PLAN.md](PLAN.md). See [TASKS.md](TASKS.md)
-for open gates including Fedora KDE Wayland. Windows is planned.
+for remaining desktop checks.
+
+## Windows x64 preview
+
+Use the [Windows installation guide](docs/windows.md) for checksum checks,
+microphone setup, shortcuts and model downloads. Windows builds use a
+per-user NSIS installer. Live Windows desktop dictation is unverified.
+
+For [Roblox Studio](docs/roblox-studio.md), start with an unpublished
+script comment on Mac or Windows. Use preview and Copy if the editor
+does not expose a writable text range.
 
 ## Install on Fedora KDE
 

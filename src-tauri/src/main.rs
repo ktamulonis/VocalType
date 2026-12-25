@@ -469,12 +469,7 @@ fn worker(control: Control, rx: mpsc::Receiver<Mode>, path: std::path::PathBuf) 
             });
             unsafe { commit_text(std::ptr::null()) };
             #[cfg(not(target_os = "macos"))]
-            if !s.result.is_empty()
-                && !matches!(
-                    s.message,
-                    "Insertion requested. Check the destination before copying."
-                )
-            {
+            if !s.result.is_empty() && !s.message.starts_with("Insertion requested") {
                 drop(s);
                 tray::present();
             }
@@ -663,8 +658,8 @@ mod tests {
         assert_eq!(s.result, "Café");
     }
     #[test]
-    fn terminal_keeps_recovery_and_never_retries() {
-        for outcome in [2, 3] {
+    fn unconfirmed_delivery_keeps_recovery_and_never_retries() {
+        for outcome in [2, 3, 13, 14] {
             let mut s = Status {
                 phase: Phase::Processing,
                 ..Default::default()

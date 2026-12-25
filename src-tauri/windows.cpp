@@ -48,7 +48,7 @@ struct Target {
 static thread_local Target saved;
 static thread_local ComPtr<IUIAutomation> automation;
 
-static bool supported(DWORD pid) {
+static bool supported(DWORD pid, bool &code) {
     HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
     if (!process) return false;
     wchar_t path[MAX_PATH];
@@ -58,6 +58,7 @@ static bool supported(DWORD pid) {
     if (!ok) return false;
     auto name = wcsrchr(path, L'\\');
     if (!name) return false;
+    code = !_wcsicmp(name+1, L"Code.exe");
     for (auto app : {L"notepad.exe", L"firefox.exe", L"chrome.exe", L"msedge.exe",
                      L"slack.exe", L"WINWORD.EXE", L"OUTLOOK.EXE", L"Teams.exe",
                      L"ms-teams.exe", L"RobloxStudioBeta.exe", L"Code.exe"}) {
@@ -66,8 +67,9 @@ static bool supported(DWORD pid) {
     return false;
 }
 static bool inspect(Target &t) {
+    bool code = false;
     t.window = GetForegroundWindow();
-    if (!t.window || !GetWindowThreadProcessId(t.window,&t.pid) || !supported(t.pid)) return false;
+    if (!t.window || !GetWindowThreadProcessId(t.window,&t.pid) || !supported(t.pid,code)) return false;
     BOOL password = TRUE, enabled = FALSE, focused = FALSE;
     CONTROLTYPEID type = 0;
     if (FAILED(automation->GetFocusedElement(&t.field)) || !t.field ||
@@ -76,6 +78,32 @@ static bool inspect(Target &t) {
         FAILED(t.field->get_CurrentIsPassword(&password)) || password ||
         FAILED(t.field->get_CurrentIsEnabled(&enabled)) || !enabled ||
         FAILED(t.field->get_CurrentHasKeyboardFocus(&focused)) || !focused) return false;
+    // Some Chromium controls are hosted by a renderer process. Check the
+    // actual focused UIA element belongs to this foreground window's tree.
+    HWND root = nullptr;
+    ComPtr<IUIAutomationTreeWalker> walker;
+    if (FAILED(automation->get_RawViewWalker(&walker)) || !walker) return false;
+    auto node = t.field;
+    for (int i=0; node && i<40; ++i) {
+        UIA_HWND handle{};
+        if (SUCCEEDED(node->get_CurrentNativeWindowHandle(&handle)) && handle) {
+            root = GetAncestor(reinterpret_cast<HWND>(handle), GA_ROOT);
+            break;
+        }
+        ComPtr<IUIAutomationElement> parent;
+        if (FAILED(walker->GetParentElement(node.Get(), &parent))) return false;
+        node = std::move(parent);
+    }
+    if (root != t.window) return false;
+    // Never treat an integrated terminal's hidden input as a Monaco editor.
+    if (code) {
+        BSTR raw = nullptr;
+        if (FAILED(t.field->get_CurrentClassName(&raw)) || !raw) return false;
+        std::wstring classes = L" " + std::wstring(raw) + L" ";
+        SysFreeString(raw);
+        if (classes.find(L" inputarea ") == std::wstring::npos &&
+            classes.find(L" native-edit-context ") == std::wstring::npos) return false;
+    }
     ComPtr<IUIAutomationTextPattern> pattern;
     ComPtr<IUIAutomationTextRangeArray> ranges;
     int count = 0, extent = 0;
