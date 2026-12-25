@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action 'none'">
+<title>Try VocalType</title>
+<style>
+*{box-sizing:border-box}
+body{background:#f3f7f3;color:#102829;font:17px/1.55 system-ui;margin:9vh auto;padding:0 24px;max-width:760px}
+header{display:flex;align-items:center;gap:12px;font-weight:650}
+svg{background:#102829;border-radius:12px}
+h1{font-size:clamp(32px,6vw,50px);letter-spacing:-.045em;line-height:1.1;margin:36px 0 16px}
+kbd{font:bold 15px system-ui;background:#c7f3de;border-radius:7px;padding:4px 8px;white-space:nowrap}
+textarea{width:100%;padding:22px;border:1px solid #79958b;border-radius:18px;font:20px/1.6 system-ui;color:inherit;resize:vertical}
+textarea:focus{outline:3px solid #319473;outline-offset:3px}
+footer{font-size:14px;color:#45665b;margin-top:16px}
+button{font:inherit;background:#102829;color:white;border:0;border-radius:10px;padding:8px 18px;margin-top:12px;cursor:pointer}
+</style>
+<header><svg width="44" height="44" aria-hidden="true"><path d="M10 19v6m6-11v16m6-21v26m6-19v12m6-9v6" stroke="#8df4c6" stroke-width="3" stroke-linecap="round"/></svg>VocalType</header>
+<h1>Give your keyboard a break.</h1>
+<p>Click in the box, press <kbd>Control + Option + D</kbd> and speak. Press the same shortcut again and leave the cursor in place until your words appear.</p>
+<form autocomplete="off">
+<textarea aria-label="Practice dictation" autofocus rows="7" spellcheck="false" placeholder="Try saying a sentence or two…"></textarea>
+<button type="reset">Clear text</button>
+</form>
+<footer>This practice page runs locally. It has no submit button and sends nothing. Clear the box before handing the Mac to someone else.</footer>
+</html>

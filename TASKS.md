@@ -28,3 +28,5 @@
 - [x] Benchmark pinned Qwen3 1.7B and 4B Q4_K_M on M4 Max CPU and Metal, record timings, resident memory and cleanup regressions.
 - [x] Add selectable local Clean mode, private native helper, idle release, original transcript recovery and conservative raw fallback.
 - [ ] Validate real multilingual microphone-to-insertion latency with Clean enabled, improve self-correction handling and measure whole-app memory.
+- [x] Mac Chrome local input, textarea and contenteditable selection replacement, password and read-only blocking, signed shortcut probe and guest practice page.
+- [ ] Verify native chat and mail sites, undo, site formatting and interruption behavior in Chrome.

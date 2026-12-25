@@ -166,3 +166,28 @@ another decode at stop. Noise, short clips and pauses may affect accuracy
 and latency. Drafts are always raw. Clean runs once on the final text.
 
 [Mac cleanup benchmark and limitations](docs/benchmarks.md)
+
+## Try Chrome on macOS
+
+Open the local practice page with `open -a "Google Chrome" "$PWD/fixtures/chrome.html"`.
+Click in the box and press Control + Option + D to start, then again to
+finish. Keep focus there. Closing VocalType's window leaves shortcuts active.
+The app starts in Raw mode. Select Clean first if desired.
+
+Chrome 159.0.8154.113 on this Mac accepted Unicode keyboard events in
+a local input, textarea and contenteditable region. Tests replaced a selection
+with a multi-chunk phrase containing Café and an emoji. Password and
+read-only inputs were blocked. The signed fixed-string probe also replaced
+a selection in a textarea and rich editor. Rich input events were observed,
+but the packaged textarea run did not confirm the page's input-event flag.
+Real ChatGPT, Gmail and Docs editors are unverified.
+
+The adapter requires a focused editable web control under AXWebArea with
+selection and character-count support. It rejects secure input and subroles.
+It checks document, field, window, PID, count and range before each chunk,
+then compares the expected caret and count. A site that intercepts keys,
+reformats text or changes focus can interrupt delivery. Check the field
+before copying from VT, since part of the text may have arrived. This is
+not atomic and equal-length edits can escape detection. The adapter neither
+reads page text nor stages clipboard contents. Websites can receive what
+you dictate as they would typed text. The practice page has no network code.

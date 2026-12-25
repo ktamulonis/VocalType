@@ -287,7 +287,8 @@ fn session(
 fn destination_error(code: i32) -> &'static str {
     match code {
         6 => "Enable VocalType in System Settings → Privacy & Security → Accessibility.",
-        7 => "Focus the Codex draft in Apple Terminal or a writable TextEdit document.",
+        7 => "Focus a Chrome web field, a Codex draft in Terminal or a TextEdit document.",
+        11 => "Chrome field unavailable or protected. Review your text in VT.",
         8 => "Secure input or Mac event permissions blocked typing.",
         9 => {
             "Terminal tab unavailable. Allow VocalType to control Terminal in Privacy & Security → Automation."
@@ -314,11 +315,12 @@ fn finish(s: &mut Status, result: speech::Result<String>, insert: impl FnOnce(&s
                 } else {
                     insert(&text)
                 };
-                if outcome != 1 {
+                if !matches!(outcome, 1 | 12) {
                     s.result = text;
                 }
                 match outcome {
                     1 => "Inserted into TextEdit.",
+                    12 => "Inserted into Chrome.",
                     2 => "Typing sent to Codex. Check the draft before sending.",
                     3 => "Insertion may be partial. Check the destination before copying.",
                     4 => "Preview ready. Use a shortcut in the destination to dictate directly.",
@@ -428,6 +430,7 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some("--check-focus") {
         match unsafe { diagnose() } {
             1 => println!("TextEdit destination verified."),
+            12 => println!("Chrome web field verified."),
             2 => println!("Terminal Codex destination verified."),
             code => {
                 eprintln!("{}", destination_error(code));
@@ -561,8 +564,19 @@ mod tests {
         }
     }
     #[test]
+    fn chrome_success_is_committed_only_once() {
+        let mut s = Status {
+            phase: Phase::Processing,
+            ..Default::default()
+        };
+        finish(&mut s, Ok("Café 🌱".into()), |_| 12);
+        assert_eq!(s.message, "Inserted into Chrome.");
+        assert!(s.result.is_empty());
+        finish(&mut s, Ok("duplicate".into()), |_| panic!());
+    }
+    #[test]
     fn failed_verification_preserves_text_and_reason() {
-        for code in 6..=10 {
+        for code in 6..=11 {
             let mut s = Status {
                 phase: Phase::Processing,
                 ..Default::default()

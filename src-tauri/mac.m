@@ -20,19 +20,43 @@ static id attr(id obj, NSString *key) {
 #import "terminal.h"
 // Diagnostic codes only. Never retain field contents or AppleScript error text.
 static int failure;
+// Limit Chrome to ordinary web controls. Never target browser UI.
+static id chromeDocument(id field) {
+    if (IsSecureEventInputEnabled() || !CGPreflightPostEventAccess() ||
+        ![attr(field,@"AXFocused") isEqual:@YES] ||
+        [attr(field,@"AXProtectedContent") boolValue]) return nil;
+    CFTypeRef sub = NULL;
+    AXError status = AXUIElementCopyAttributeValue((__bridge AXUIElementRef)field,kAXSubroleAttribute,&sub);
+    if (sub) { CFRelease(sub); return nil; }
+    if (status != kAXErrorAttributeUnsupported && status != kAXErrorNoValue) return nil;
+    Boolean writable = false;
+    if (AXUIElementIsAttributeSettable((__bridge AXUIElementRef)field,kAXValueAttribute,&writable) || !writable) return nil;
+    id node = field;
+    for (int i=0; node && i<32; ++i) {
+        node = attr(node,@"AXParent");
+        if ([attr(node,@"AXRole") isEqual:@"AXWebArea"]) return node;
+    }
+    return nil;
+}
 static NSArray *snapshot(void) {
     failure = 6;
     if (!trusted(false)) return nil;
     failure = 7;
     NSRunningApplication *app = NSWorkspace.sharedWorkspace.frontmostApplication;
     BOOL terminal = [app.bundleIdentifier isEqual:@"com.apple.Terminal"];
-    if (!terminal && ![app.bundleIdentifier isEqual:@"com.apple.TextEdit"]) return nil;
+    BOOL chrome = [app.bundleIdentifier isEqual:@"com.google.Chrome"];
+    if (!chrome && !terminal && ![app.bundleIdentifier isEqual:@"com.apple.TextEdit"]) return nil;
     id ax = CFBridgingRelease(AXUIElementCreateApplication(app.processIdentifier));
     AXUIElementSetMessagingTimeout((__bridge AXUIElementRef)ax, 0.15);
+    if (chrome) {
+        failure = 11;
+        AXUIElementSetAttributeValue((__bridge AXUIElementRef)ax,CFSTR("AXManualAccessibility"),kCFBooleanTrue);
+    }
     id field = attr(ax, @"AXFocusedUIElement");
+    NSString *role = attr(field,@"AXRole");
     id window = attr(ax, @"AXFocusedWindow");
     if (!window || ![window isEqual:attr(field,@"AXWindow")] ||
-        ![attr(field,@"AXRole") isEqual:@"AXTextArea"]) return nil;
+        !([role isEqual:@"AXTextArea"] || (chrome && [role isEqual:@"AXTextField"]))) return nil;
     NSNumber *enabled = attr(field,@"AXEnabled");
     // Terminal exposes AXFocused but omits AXEnabled on its text area.
     if (enabled && ![enabled isEqual:@YES]) return nil;
@@ -46,6 +70,8 @@ static NSArray *snapshot(void) {
         return @[field, window, @(app.processIdentifier), identity];
     }
     if (!enabled) return nil;
+    id document = chrome ? chromeDocument(field) : nil;
+    if (chrome && !document) return nil;
     Boolean writable = false;
     if (AXUIElementIsAttributeSettable((__bridge AXUIElementRef)field, kAXSelectedTextAttribute, &writable) || !writable) return nil;
     id value = attr(field,@"AXSelectedTextRange");
@@ -54,7 +80,10 @@ static NSArray *snapshot(void) {
         !AXValueGetValue((__bridge AXValueRef)value,kAXValueCFRangeType,&range)) return nil;
     NSNumber *count = attr(field,@"AXNumberOfCharacters");
     if (!count || range.location<0 || range.length<0 || range.location>count.integerValue-range.length) return nil;
-    return @[field, window, @(app.processIdentifier), @(range.location), @(range.length), count];
+    NSArray *selection = @[field, window, @(app.processIdentifier), @(range.location), @(range.length), count];
+    if (!chrome) return selection;
+    if (!app.active || ![field isEqual:attr(ax,@"AXFocusedUIElement")]) return nil;
+    return [selection arrayByAddingObject:document];
 }
 // Only the serialized session worker accesses target.
 static NSArray *target;
@@ -62,7 +91,7 @@ int diagnose(void) {
     @autoreleasepool {
         NSArray *first = snapshot();
         if (!first) return failure;
-        return [first isEqual:snapshot()] ? (first.count == 4 ? 2 : 1) : 0;
+        return [first isEqual:snapshot()] ? (first.count == 7 ? 12 : first.count == 4 ? 2 : 1) : 0;
     }
 }
 bool capture(void) {
@@ -75,6 +104,7 @@ static int typeLine(NSArray *saved, NSString *text) {
         [text rangeOfCharacterFromSet:NSCharacterSet.controlCharacterSet].location != NSNotFound ||
         [text rangeOfCharacterFromSet:NSCharacterSet.newlineCharacterSet].location != NSNotFound) return 0;
     pid_t pid = [saved[2] intValue];
+    BOOL chrome = saved.count == 7;
     NSUInteger pos = 0;
     while (pos < text.length) {
         NSUInteger n = MIN(20, text.length-pos);
@@ -97,9 +127,26 @@ static int typeLine(NSArray *saved, NSString *text) {
         CGEventPostToPid(pid,up);
         CFRelease(down);
         CFRelease(up);
+        if (chrome) {
+            // Chrome applies keyboard events asynchronously. Never repeat an
+            // event. Continue only after the expected selection change.
+            NSMutableArray *expected = [saved mutableCopy];
+            expected[3] = @([saved[3] integerValue] + n);
+            expected[4] = @0;
+            expected[5] = @([saved[5] integerValue] - [saved[4] integerValue] + n);
+            BOOL confirmed = NO;
+            for (int i=0;i<12;i++) {
+                [NSThread sleepForTimeInterval:0.01];
+                NSArray *current = snapshot();
+                if ([expected isEqual:current]) { confirmed = YES; break; }
+                if (![saved isEqual:current]) return 3;
+            }
+            if (!confirmed) return 3;
+            saved = expected;
+        }
         pos += n;
     }
-    return 2;
+    return chrome ? 12 : 2;
 }
 int commit_text(const char *utf8) {
     @autoreleasepool {
@@ -107,7 +154,7 @@ int commit_text(const char *utf8) {
         target = nil;
         if (!utf8 || !saved) return failure;
         NSString *text = [NSString stringWithUTF8String:utf8];
-        if (saved.count == 4) return typeLine(saved,text);
+        if (saved.count == 4 || saved.count == 7) return typeLine(saved,text);
         if (!text || ![saved isEqual:snapshot()]) return 0;
         return AXUIElementSetAttributeValue((__bridge AXUIElementRef)saved[0], kAXSelectedTextAttribute, (__bridge CFStringRef)text)==kAXErrorSuccess ? 1 : 3;
     }
