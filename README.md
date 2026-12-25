@@ -1,11 +1,35 @@
 # VocalType
 
-**Fedora KDE** · [Download and install the x86-64 test RPM](docs/fedora.md).
+[Install on Fedora KDE](#install-on-fedora-kde) · [Try the Mac build](#try-the-mac-build)
 
 Offline dictation for Apple Silicon, early development build. Raw recognition
 runs in-process with Whisper Base. No account, Ollama or network service.
 Optional local cleanup runs in a bundled llama.cpp worker. The original specification is in [PLAN.md](PLAN.md). See [TASKS.md](TASKS.md)
 for open gates including Fedora KDE Wayland. Windows is planned.
+
+## Install on Fedora KDE
+
+Beta 2 targets **Fedora 43 KDE, x86-64** with DNF. Quit VocalType from
+the tray if upgrading from beta 1. The same steps work for a fresh install.
+
+Sign in to GitHub and open the [private beta 2 release](https://github.com/ktamulonis/VocalType/releases/tag/fedora-v0.1.0-beta.2).
+Download both the RPM and `SHA256SUMS` to `~/Downloads`. The RPM is unsigned.
+Check the checksum before installing. Stop if verification fails.
+
+```bash
+cd ~/Downloads
+sha256sum --check SHA256SUMS && sudo dnf install ./vocaltype-0.1.0-0.2.beta2.fc43.x86_64.rpm
+```
+
+1. Open VocalType from Applications or run `vocal-type` as your normal user.
+2. Choose **Download Whisper Base** (148 MB) if needed. Use **Record a preview** and stop within 30 seconds.
+3. Choose **Set up KDE shortcuts** and approve the bindings in Plasma. The requested defaults are Ctrl+Alt+D to toggle, Ctrl+Alt+Space to hold and Ctrl+Alt+X to cancel.
+4. Try dictating into a blank Kate document with nothing selected. Keep the cursor there until insertion finishes.
+
+Native Wayland testing is pending. Firefox, Slack and VS Code insertion
+are experimental. For terminals, review the preview and paste manually.
+See the [Fedora guide](docs/fedora.md) for optional cleanup models,
+troubleshooting and removal.
 
 ## Try the Mac build
 
