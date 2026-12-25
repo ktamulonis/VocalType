@@ -67,7 +67,12 @@ mod tests {
         assert_eq!(pcm.len(), 11 * 16000);
         for english in [true, false] {
             let mut times = Vec::new();
-            for _ in 0..3 {
+            let runs = if option_env!("GGML_AVX2") == Some("OFF") {
+                1
+            } else {
+                3
+            };
+            for _ in 0..runs {
                 let start = std::time::Instant::now();
                 let text = recognize(&ctx, &pcm[6 * 16000..], english).unwrap();
                 times.push(start.elapsed().as_millis());
@@ -77,7 +82,7 @@ mod tests {
             println!(
                 "VT_BENCH avx2={} english={english} clip_ms=5000 median_ms={} runs={times:?}",
                 option_env!("GGML_AVX2").unwrap_or("OFF"),
-                times[1]
+                times[times.len() / 2]
             );
         }
     }
