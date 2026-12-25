@@ -160,14 +160,22 @@ void notice(const char *message) {
         panel.ignoresMouseEvents = YES;
         panel.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces|NSWindowCollectionBehaviorFullScreenAuxiliary;
         NSTextField *label = [NSTextField wrappingLabelWithString:
-            [@"Open VT for your transcript.\n" stringByAppendingString:reason]];
+            [@"VT · Direct typing unavailable\n" stringByAppendingString:reason]];
         label.frame = NSMakeRect(14,8,382,68);
         [panel.contentView addSubview:label];
         NSRect f = NSScreen.mainScreen.visibleFrame;
-        [panel setFrameOrigin:NSMakePoint(NSMidX(f)-205,NSMinY(f)+48)];
+        [panel setFrameOrigin:NSMakePoint(NSMidX(f)-205,NSMinY(f)+100)];
         [panel orderFrontRegardless];
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5*NSEC_PER_SEC),dispatch_get_main_queue(), ^{
             [panel orderOut:nil];
         });
+    });
+}
+
+void open_accessibility(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        trusted(true);
+        [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:
+            @"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"]];
     });
 }

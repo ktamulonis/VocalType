@@ -14,6 +14,7 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 unsafe extern "C" {
     fn copy_result(s: *const c_char) -> bool;
+    fn open_accessibility();
     fn trusted(prompt: bool) -> bool;
     fn microphone(prompt: bool) -> bool;
     fn diagnose() -> i32;
@@ -138,6 +139,7 @@ fn action(control: State<Control>, name: String) {
         "mic" => {
             unsafe { microphone(true) };
         }
+        "settings" => unsafe { open_accessibility() },
         "access" => {
             unsafe { trusted(true) };
         }
@@ -161,7 +163,11 @@ fn session(
     ctx: &whisper_rs::WhisperContext,
 ) -> speech::Result<String> {
     if mode != Mode::Preview {
-        unsafe { capture() };
+        let captured = unsafe { capture() };
+        if !captured && !unsafe { trusted(false) } {
+            let warning = c"Enable VocalType in Accessibility for direct typing.";
+            unsafe { notice(warning.as_ptr()) }
+        }
     }
     if mode == Mode::Probe {
         std::thread::sleep(Duration::from_millis(900));

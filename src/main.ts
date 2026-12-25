@@ -27,6 +27,7 @@ class Studio extends Controller {
       button("record").textContent=s.phase==="Recording"?"Stop recording":"Record a preview"
       button("cancel").disabled=!["Recording","Starting","Processing","Stopping"].includes(s.phase)
       get("conflict").hidden=s.shortcuts
+      get("permission").hidden=s.access
       for(const [key,name] of [["mic","Microphone"],["access","Accessibility"]] as const){
         button(key).disabled=s[key]
         button(key).textContent=s[key]?name+" ✓":"Allow "+name.toLowerCase()

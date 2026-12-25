@@ -21,3 +21,5 @@
 - [x] User verified microphone preview. Reproduced the TextEdit-only restriction in code.
 - [x] Verify foreground check on Apple Terminal with Codex and missing tty.
 - [ ] Live Codex test with Automation allowed and denied. Verify accented text, long single lines, switched tabs, secure input, ordinary shell exclusion, no Return and no clipboard mutation.
+- [x] Reproduce Launch Services Accessibility denial despite direct CLI probe passing. Verify Apple Development designated requirement on local build.
+- [x] Disposable Terminal raw-mode receiver matched all 31 UTF-8 bytes of a fixed phrase including an accent. Test helper substituted the receiver process name, checked its PID and used the production event path. App permission and live Codex delivery still require separate checks.

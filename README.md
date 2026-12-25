@@ -17,15 +17,18 @@ the installed copy. Quit VocalType before replacing it.
 npm ci
 sh scripts/import.sh ~/Downloads/ggml-base.bin
 npm run check
-npm run tauri -- build --bundles app
+sh scripts/mac-local.sh
 app=target/release/bundle/macos/VocalType.app
-codesign --force --sign - "$app"
 open "$app"
 ```
 
-For development use `npm run tauri dev`. Permissions follow application
-identity and may need granting again after a rebuild. This local build uses
-ad hoc signing and has no notarization.
+The local script selects a single Apple Development identity from Keychain.
+If several are installed, set VOCALTYPE_SIGN_ID to the intended certificate
+fingerprint. Reuse the same identity and path for updates. Without a
+certificate, use `npm run tauri -- build --bundles app` and ad hoc sign
+with `codesign --force --sign - "$app"` after setting app as above.
+Ad hoc signing can invalidate Accessibility access on every rebuild.
+No local build is notarized. For development use `npm run tauri dev`.
 
 1. Allow microphone access. Choose **Record a preview**, speak for several
    seconds, stop and review. Default input must provide float32 audio.
@@ -102,17 +105,24 @@ in PLAN §15. Record observed app versions and results before claiming support.
 
 ### Troubleshoot direct typing
 
-With the Codex prompt focused in Apple Terminal, run the following diagnostic
-from a development session that leaves Codex in the foreground.
+If the app shows **Direct typing is off**, click Open Accessibility
+settings. Remove any stale VocalType entry, then use + and Command Shift G
+to select `~/Code/vocal_type/target/release/bundle/macos/VocalType.app`.
+Enable it. Allow microphone and Terminal Automation separately when prompted.
+
+To check the signed app using Launch Services, keep the Codex prompt focused
+and run this from a development session with Codex in the foreground.
 
 ```sh
-target/release/bundle/macos/VocalType.app/Contents/MacOS/vocal-type --check-focus
+app=target/release/bundle/macos/VocalType.app
+open -gnW --stdout "$PWD/target/check.out" --stderr "$PWD/target/check.err" "$app" --args --check-focus
+cat target/check.out target/check.err
 ```
 
-It compares two snapshots without recording or posting events. A plain shell
-running the command directly will correctly fail the Codex check. Permission
-identity can differ between a command-line launch and Finder. On this Mac,
-Terminal reports AXFocused on the text area and omits AXEnabled. VocalType
+This compares two snapshots without recording or posting events. A plain
+shell running the command directly will fail the Codex check. Running the
+executable directly can inherit Terminal permissions and give a false pass.
+On this Mac, Terminal reports AXFocused on the text area and omits AXEnabled. VocalType
 requires positive focus, rejects explicitly disabled fields and still requires
 positive AXEnabled in TextEdit. If verification fails, the brief panel gives
 the reason and VT keeps the result for manual recovery.
