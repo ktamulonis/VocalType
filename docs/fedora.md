@@ -1,6 +1,6 @@
 # Fedora KDE testing build
 
-[Download the private Fedora 43 x86-64 prerelease](https://github.com/ktamulonis/VocalType/releases/tag/fedora-v0.1.0-beta.1)
+[Download the private Fedora 43 x86-64 prerelease](https://github.com/ktamulonis/VocalType/releases/tag/fedora-v0.1.0-beta.2)
 while signed in to GitHub. This build targets standard DNF-based Fedora KDE.
 Kinoite, ARM, and other distributions have not been tested.
 
@@ -9,11 +9,10 @@ unsigned. Verify its checksum against the private release before installation.
 
 ```bash
 cd ~/Downloads
-sha256sum --check SHA256SUMS
-sudo dnf install ./vocaltype-0.1.0-0.1.beta1.fc43.x86_64.rpm
+sha256sum --check SHA256SUMS && sudo dnf install ./vocaltype-0.1.0-0.2.beta2.fc43.x86_64.rpm
 ```
 
-Stop if verification fails. Launch VocalType from the Applications menu or
+Use the same command to upgrade from beta 1. Stop if verification fails. Launch VocalType from the Applications menu or
 run `vocal-type` as your normal user. Click **Download Whisper Base** (148 MB).
 Use **Record a preview** first. Speak and stop within 30 seconds. If the
 input fails, check the default recording device in Plasma audio settings.
@@ -31,9 +30,9 @@ There must be no insertion if the destination changes. See the
 
 ## Firefox, Slack, VS Code and terminals
 
-Beta 1 includes experimental Firefox and VS Code insertion. The current
-source adds Slack desktop and restricts VS Code to recognized editor inputs.
-These changes are not in the linked RPM. Native KDE verification is pending.
+Beta 2 adds experimental Slack desktop insertion and restricts VS Code to
+recognized editor inputs. Firefox remains experimental. Native KDE verification
+is pending.
 Try a blank Firefox textarea, an unsent Slack draft and an untitled VS Code
 text document. Use a single caret without a selection. If accessibility
 does not expose an editable field, review the result in VT. Check for
@@ -90,3 +89,13 @@ The user model directory survived. RPM verification, the explicit HTTPS
 Base download in a fresh data directory and WebView startup passed again.
 Linux allows up to 60 seconds per native worker response, with cancellation
 available. The Mac timeout stays unchanged.
+
+## Beta 2 verification
+
+On emulated Fedora 43 x86-64, DNF upgraded beta 1 in place. The existing
+Whisper Base checksum was unchanged. A separate fresh install and local
+model import passed under a new user. Both runs passed RPM verification
+and reached the ready state through WebView IPC on a virtual X display.
+All 15 Rust tests including speech recognition passed, along with the
+native adapter checks and corrupt model rejection. The virtual display
+does not exercise Plasma shortcut registration or real editor insertion.

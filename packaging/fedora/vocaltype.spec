@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 Name: vocaltype
 Version: 0.1.0
-Release: 0.1.beta1%{?dist}
+Release: 0.2.beta2%{?dist}
 Summary: Offline speech dictation for KDE Plasma (experimental)
 License: MIT AND Apache-2.0
 URL: https://github.com/ktamulonis/VocalType
