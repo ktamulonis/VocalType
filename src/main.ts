@@ -9,6 +9,7 @@ interface Status {
   mic:boolean
   access:boolean
   shortcuts:boolean
+  preview:boolean
 }
 const get=(id:string)=>document.getElementById(id)!
 const button=(id:string)=>get(id) as HTMLButtonElement
@@ -28,6 +29,9 @@ class Studio extends Controller {
       button("cancel").disabled=!["Recording","Starting","Processing","Stopping"].includes(s.phase)
       get("conflict").hidden=s.shortcuts
       get("permission").hidden=s.access
+      const preview=get("preview") as HTMLInputElement
+      preview.checked=s.preview
+      preview.disabled=s.phase!=="Idle"
       for(const [key,name] of [["mic","Microphone"],["access","Accessibility"]] as const){
         button(key).disabled=s[key]
         button(key).textContent=s[key]?name+" ✓":"Allow "+name.toLowerCase()

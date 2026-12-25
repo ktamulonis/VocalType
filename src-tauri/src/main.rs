@@ -1,4 +1,5 @@
 mod audio;
+mod live;
 mod speech;
 use std::{
     ffi::{CString, c_char},
@@ -20,6 +21,7 @@ unsafe extern "C" {
     fn diagnose() -> i32;
     fn capture() -> bool;
     fn commit_text(s: *const c_char) -> i32;
+    fn show_draft(text: *const c_char);
     fn indicator(level: i32);
     fn notice(message: *const c_char);
 }
@@ -41,6 +43,7 @@ struct Status {
     message: &'static str,
     result: String,
     shortcuts: bool,
+    preview: bool,
     mic: bool,
     access: bool,
     #[serde(skip)]
@@ -128,6 +131,7 @@ fn status(app: tauri::AppHandle, control: State<Control>) -> Status {
         message: s.message,
         result: s.result.clone(),
         shortcuts: s.shortcuts,
+        preview: s.preview,
         mic: unsafe { microphone(false) },
         access: unsafe { trusted(false) },
         ..Default::default()
@@ -142,6 +146,12 @@ fn action(control: State<Control>, name: String) {
         "settings" => unsafe { open_accessibility() },
         "access" => {
             unsafe { trusted(true) };
+        }
+        "preview" => {
+            let mut s = control.status.lock().unwrap();
+            if s.phase == Phase::Idle {
+                s.preview = !s.preview;
+            }
         }
         "record" => control.press(Mode::Preview),
         "cancel" => control.cancel(),
@@ -186,26 +196,59 @@ fn session(
             s.message = "Listening · 30 second limit"
         }
     }
-    loop {
-        let mut s = status.lock().unwrap();
-        if s.phase == Phase::Cancelled {
+    let preview = status.lock().unwrap().preview;
+    std::thread::scope(|scope| {
+        // No backlog. Skip a snapshot whenever the decoder is still busy.
+        let (tx, rx) = mpsc::sync_channel::<Vec<f32>>(0);
+        let job = scope.spawn(move || {
+            let mut draft = live::Draft::default();
+            for pcm in rx {
+                if let Some(text) = draft.update(&pcm, preview, |w| speech::recognize(ctx, w))
+                    && let Ok(value) = CString::new(text)
+                {
+                    let state = status.lock().unwrap();
+                    if state.phase == Phase::Recording {
+                        unsafe { show_draft(value.as_ptr()) }
+                    }
+                }
+            }
+            draft
+        });
+        let mut next = Duration::from_millis(2200);
+        let recording = (|| {
+            loop {
+                let mut s = status.lock().unwrap();
+                if s.phase == Phase::Cancelled {
+                    return Err("Cancelled.");
+                }
+                if rec.failed.load(Relaxed) {
+                    return Err("Microphone disconnected or input lost.");
+                }
+                if s.phase == Phase::Stopping || start.elapsed() >= Duration::from_secs(30) {
+                    s.phase = Phase::Processing;
+                    s.message = "Transcribing locally…";
+                    break;
+                }
+                drop(s);
+                if start.elapsed() >= next {
+                    next = start.elapsed() + Duration::from_millis(750);
+                    let _ = tx.try_send(rec.snapshot());
+                }
+                unsafe { indicator(rec.level.load(Relaxed) as i32) }
+                std::thread::sleep(Duration::from_millis(40));
+            }
+
+            rec.stop()
+        })();
+        drop(tx);
+        unsafe { indicator(if recording.is_ok() { -2 } else { -1 }) }
+        let draft = job.join().map_err(|_| "Local recognition interrupted.")?;
+        let pcm = recording?;
+        if status.lock().unwrap().phase == Phase::Cancelled {
             return Err("Cancelled.");
         }
-        if rec.failed.load(Relaxed) {
-            return Err("Microphone disconnected or input lost.");
-        }
-        if s.phase == Phase::Stopping || start.elapsed() >= Duration::from_secs(30) {
-            s.phase = Phase::Processing;
-            s.message = "Transcribing locally…";
-            break;
-        }
-        drop(s);
-        unsafe { indicator(rec.level.load(Relaxed) as i32) }
-        std::thread::sleep(Duration::from_millis(40));
-    }
-    let pcm = rec.stop()?;
-    unsafe { indicator(-2) }
-    speech::recognize(ctx, &pcm)
+        draft.finish(&pcm, |w| speech::recognize(ctx, w))
+    })
 }
 fn destination_error(code: i32) -> &'static str {
     match code {

@@ -112,6 +112,29 @@ int commit_text(const char *utf8) {
         return AXUIElementSetAttributeValue((__bridge AXUIElementRef)saved[0], kAXSelectedTextAttribute, (__bridge CFStringRef)text)==kAXErrorSuccess ? 1 : 3;
     }
 }
+static NSPanel *draftPanel;
+static NSTextField *draftLabel;
+void show_draft(const char *utf8) {
+    NSString *text = [NSString stringWithUTF8String:utf8];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (!draftPanel) {
+            draftPanel = [[NSPanel alloc] initWithContentRect:NSMakeRect(0,0,460,44) styleMask:NSWindowStyleMaskNonactivatingPanel|NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
+            draftPanel.level = NSFloatingWindowLevel;
+            draftPanel.hidesOnDeactivate = NO;
+            draftPanel.ignoresMouseEvents = YES;
+            draftPanel.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces|NSWindowCollectionBehaviorFullScreenAuxiliary;
+            draftLabel = [NSTextField labelWithString:@""];
+            draftLabel.frame = NSMakeRect(14,11,432,22);
+            draftLabel.lineBreakMode = NSLineBreakByTruncatingHead;
+            draftLabel.font = [NSFont systemFontOfSize:15];
+            [draftPanel.contentView addSubview:draftLabel];
+        }
+        draftLabel.stringValue = text;
+        NSRect f = NSScreen.mainScreen.visibleFrame;
+        [draftPanel setFrameOrigin:NSMakePoint(NSMidX(f)-230,NSMinY(f)+94)];
+        [draftPanel orderFrontRegardless];
+    });
+}
 void indicator(int level) {
     dispatch_async(dispatch_get_main_queue(), ^{
         static NSPanel *panel;
@@ -130,6 +153,7 @@ void indicator(int level) {
             label.font = [NSFont monospacedSystemFontOfSize:14 weight:NSFontWeightMedium];
             [panel.contentView addSubview:label];
         }
+        if (level < 0) { [draftPanel orderOut:nil]; draftLabel.stringValue = @""; }
         if (level == -1) { [panel orderOut:nil]; return; }
         label.stringValue = level < 0 ? @"  Transcribing…" :
             [@"● Listening  " stringByAppendingString:[@"▮▮▮▮▮▮▮▮" substringToIndex:level]];

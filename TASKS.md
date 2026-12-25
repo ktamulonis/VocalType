@@ -23,3 +23,5 @@
 - [ ] Live Codex test with Automation allowed and denied. Verify accented text, long single lines, switched tabs, secure input, ordinary shell exclusion, no Return and no clipboard mutation.
 - [x] Reproduce Launch Services Accessibility denial despite direct CLI probe passing. Verify Apple Development designated requirement on local build.
 - [x] Disposable Terminal raw-mode receiver matched all 31 UTF-8 bytes of a fixed phrase including an accent. Test helper substituted the receiver process name, checked its PID and used the production event path. App permission and live Codex delivery still require separate checks.
+- [x] Add optional transient live draft and reuse pause-delimited speech without committing provisional text.
+- [ ] Measure continuous vs paused speech latency, compare accuracy across boundaries and verify draft visibility and cancellation on a live Mac.

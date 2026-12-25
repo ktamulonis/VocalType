@@ -41,7 +41,7 @@ pub fn recognize(ctx: &WhisperContext, pcm: &[f32]) -> Result<String> {
         Ok(text.into())
     }
 }
-fn voiced(pcm: &[f32]) -> bool {
+pub fn voiced(pcm: &[f32]) -> bool {
     pcm.chunks_exact(320)
         .filter(|w| w.iter().map(|x| x * x).sum::<f32>() > 320. * 0.005_f32.powi(2))
         .take(6)
@@ -76,5 +76,14 @@ mod tests {
                 .to_lowercase()
                 .contains("country")
         );
+        let mut draft = crate::live::Draft::default();
+        let mut paused = pcm.clone();
+        paused.extend(vec![0.; 16000]);
+        let preview = draft.update(&paused, true, |w| recognize(&ctx, w)).unwrap();
+        assert!(preview.to_lowercase().contains("country"));
+        let final_text = draft
+            .finish(&paused, |_| panic!("quiet tail was decoded twice"))
+            .unwrap();
+        assert_eq!(final_text, preview);
     }
 }

@@ -1,12 +1,16 @@
 use crate::speech::Result;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use std::sync::{
-    Arc, Mutex,
-    atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed},
+    Arc,
+    atomic::{
+        AtomicBool, AtomicU32, AtomicUsize,
+        Ordering::{Acquire, Relaxed, Release},
+    },
 };
 pub struct Recording {
-    stream: cpal::Stream,
-    samples: Arc<Mutex<Vec<f32>>>,
+    stream: Option<cpal::Stream>,
+    samples: Arc<[AtomicU32]>,
+    published: Arc<AtomicUsize>,
     rate: u32,
     pub failed: Arc<AtomicBool>,
     pub level: Arc<AtomicUsize>,
@@ -28,7 +32,10 @@ impl Recording {
             return Err("Unsupported microphone format.");
         }
         let channels = config.channels as usize;
-        let samples = Arc::new(Mutex::new(Vec::with_capacity(rate as usize * 31)));
+        let samples: Arc<[AtomicU32]> = (0..rate * 31).map(|_| AtomicU32::new(0)).collect();
+        let published = Arc::new(AtomicUsize::new(0));
+        let cursor = published.clone();
+        let mut offset = 0;
         let failed = Arc::new(AtomicBool::new(false));
         let level = Arc::new(AtomicUsize::new(0));
         let (buf, err, overflow, meter) = (
@@ -41,18 +48,17 @@ impl Recording {
             .build_input_stream(
                 &config,
                 move |data: &[f32], _| {
-                    let Ok(mut out) = buf.try_lock() else {
-                        return overflow.store(true, Relaxed);
-                    };
                     let mut peak = 0f32;
                     for frame in data.chunks_exact(channels) {
-                        if out.len() == out.capacity() {
+                        if offset == buf.len() {
                             return overflow.store(true, Relaxed);
                         }
                         let s = frame.iter().sum::<f32>() / channels as f32;
                         peak = peak.max(s.abs());
-                        out.push(s);
+                        buf[offset].store(s.to_bits(), Relaxed);
+                        offset += 1;
                     }
+                    cursor.store(offset, Release);
                     meter.store((peak * 50.).min(8.) as usize, Relaxed);
                 },
                 move |_| err.store(true, Relaxed),
@@ -61,20 +67,29 @@ impl Recording {
             .map_err(|_| "Cannot open microphone.")?;
         stream.play().map_err(|_| "Cannot start microphone.")?;
         Ok(Self {
-            stream,
+            stream: Some(stream),
             samples,
+            published,
             rate,
             failed,
             level,
         })
     }
-    pub fn stop(self) -> Result<Vec<f32>> {
-        drop(self.stream);
+    // Only the callback writes, and published samples are never overwritten.
+    pub fn snapshot(&self) -> Vec<f32> {
+        let n = self.published.load(Acquire);
+        let input: Vec<_> = self.samples[..n]
+            .iter()
+            .map(|v| f32::from_bits(v.load(Relaxed)))
+            .collect();
+        resample(&input, self.rate)
+    }
+    pub fn stop(mut self) -> Result<Vec<f32>> {
+        drop(self.stream.take());
         if self.failed.load(Relaxed) {
             return Err("Input interrupted. Check the microphone.");
         }
-        let samples = self.samples.lock().unwrap();
-        Ok(resample(&samples, self.rate))
+        Ok(self.snapshot())
     }
 }
 // Average each source interval into one 16 kHz sample.

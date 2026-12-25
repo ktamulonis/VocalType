@@ -126,3 +126,17 @@ On this Mac, Terminal reports AXFocused on the text area and omits AXEnabled. Vo
 requires positive focus, rejects explicitly disabled fields and still requires
 positive AXEnabled in TextEdit. If verification fails, the brief panel gives
 the reason and VT keeps the result for manual recovery.
+
+## Live drafts
+
+Enable **Show live draft while recording** before starting. This opt-in
+resets on launch. The floating panel shows recent provisional words and can
+be visible to others sharing your screen. It clears when you stop or cancel.
+Speak for several seconds to see the first update. Only the final result
+can reach the destination.
+
+A background worker looks for 600 ms of quiet after speech. It can reuse
+completed phrases even with display disabled. While the CPU is busy, new
+snapshots are skipped. Continuous speech with previews enabled can require
+another decode at stop. Noise, short clips and pauses may affect accuracy
+and latency. This version still uses raw Whisper output.
