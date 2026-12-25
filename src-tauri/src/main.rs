@@ -362,7 +362,7 @@ fn finish(s: &mut Status, result: speech::Result<String>, insert: impl FnOnce(&s
                     s.result = text;
                 }
                 match outcome {
-                    1 => "Inserted into TextEdit.",
+                    1 => "Inserted into the focused document.",
                     14 => "Insertion requested. Check the destination before copying.",
                     12 => "Inserted into the focused field.",
                     2 => "Typing sent to Codex. Check the draft before sending.",
@@ -526,7 +526,7 @@ fn main() {
     #[cfg(target_os = "macos")]
     if std::env::args().nth(1).as_deref() == Some("--check-focus") {
         match unsafe { diagnose() } {
-            1 => println!("TextEdit destination verified."),
+            1 => println!("Document destination verified."),
             14 => println!("Studio text area verified."),
             12 => println!("Editor field verified."),
             2 => println!("Terminal Codex destination verified."),
