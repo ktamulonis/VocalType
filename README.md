@@ -2,7 +2,7 @@
 
 Offline dictation for Apple Silicon, early development build. Raw recognition
 runs in-process with Whisper Base. No account, Ollama or network service.
-The original specification is in [PLAN.md](PLAN.md). See [TASKS.md](TASKS.md)
+Optional local cleanup runs in a bundled llama.cpp worker. The original specification is in [PLAN.md](PLAN.md). See [TASKS.md](TASKS.md)
 for open gates including Fedora KDE Wayland. Windows is planned.
 
 ## Try the Mac build
@@ -17,6 +17,8 @@ the installed copy. Quit VocalType before replacing it.
 npm ci
 sh scripts/import.sh ~/Downloads/ggml-base.bin
 npm run check
+# Optional 3.6 GB download for both cleanup profiles. Use 1.7 or 4 for one.
+sh scripts/models.sh
 sh scripts/mac-local.sh
 app=target/release/bundle/macos/VocalType.app
 open "$app"
@@ -40,6 +42,28 @@ No local build is notarized. For development use `npm run tauri dev`.
    the window. Use VT → Quit to exit. Preview and menu starts always use
    recovery. Explicit Copy replaces clipboard contents.
 
+## Clean mode
+
+Open VT → Open VocalType, select a Clean profile and record a preview.
+Your selection applies to both previews and shortcuts until you quit.
+Raw is the startup default. The first request verifies the local model and
+starts a private worker. Its memory is reclaimed after five idle minutes.
+To remove a profile, quit the app and delete its Qwen3 file from the same
+Application Support directory as Whisper. Model downloads require explicit
+invocation of the script. The signed local build script bundles the worker.
+A bare Tauri build or dev run lacks the helper and falls back to Raw.
+
+Clean can fix punctuation, remove filler and interpret corrections. It can
+also change meaning. Use preview for important text and inspect the result.
+**Show original** recovers the Whisper transcript for copying without a
+second insertion. If a check fails the app uses the raw transcript and
+displays a note. A mode change never triggers a new recording.
+
+Run `node scripts/bench.mjs` after building and downloading both models.
+The command uses only the checked-in examples. For a signed integration
+check with Whisper loaded, run
+`target/release/bundle/macos/VocalType.app/Contents/MacOS/vocal-type --check-clean`.
+
 ## Safety and limitations
 
 TextEdit requires a writable document area. The adapter checks application,
@@ -60,7 +84,7 @@ Terminal does not expose the Codex draft caret or distinguish prompt modes.
 The process name check is not an authentication mechanism and there is a
 race between focus checks and event handling. Avoid sensitive sessions.
 Plain shells, other terminal emulators and other apps use manual recovery. Use only in
-non-sensitive fields. No surrounding text is read. There is no cleanup,
+non-sensitive fields. No surrounding text is read. There is no
 configurable binding, full VAD, model wizard or device selector yet.
 The energy gate can miss quiet speech or admit noise. Cancellation during
 decoding discards the result while the single worker finishes.
@@ -139,4 +163,6 @@ A background worker looks for 600 ms of quiet after speech. It can reuse
 completed phrases even with display disabled. While the CPU is busy, new
 snapshots are skipped. Continuous speech with previews enabled can require
 another decode at stop. Noise, short clips and pauses may affect accuracy
-and latency. This version still uses raw Whisper output.
+and latency. Drafts are always raw. Clean runs once on the final text.
+
+[Mac cleanup benchmark and limitations](docs/benchmarks.md)

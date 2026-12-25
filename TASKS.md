@@ -25,3 +25,6 @@
 - [x] Disposable Terminal raw-mode receiver matched all 31 UTF-8 bytes of a fixed phrase including an accent. Test helper substituted the receiver process name, checked its PID and used the production event path. App permission and live Codex delivery still require separate checks.
 - [x] Add optional transient live draft and reuse pause-delimited speech without committing provisional text.
 - [ ] Measure continuous vs paused speech latency, compare accuracy across boundaries and verify draft visibility and cancellation on a live Mac.
+- [x] Benchmark pinned Qwen3 1.7B and 4B Q4_K_M on M4 Max CPU and Metal, record timings, resident memory and cleanup regressions.
+- [x] Add selectable local Clean mode, private native helper, idle release, original transcript recovery and conservative raw fallback.
+- [ ] Validate real multilingual microphone-to-insertion latency with Clean enabled, improve self-correction handling and measure whole-app memory.

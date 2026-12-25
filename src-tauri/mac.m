@@ -155,7 +155,7 @@ void indicator(int level) {
         }
         if (level < 0) { [draftPanel orderOut:nil]; draftLabel.stringValue = @""; }
         if (level == -1) { [panel orderOut:nil]; return; }
-        label.stringValue = level < 0 ? @"  Transcribing…" :
+        label.stringValue = level == -3 ? @"  Cleaning up…" : level < 0 ? @"  Transcribing…" :
             [@"● Listening  " stringByAppendingString:[@"▮▮▮▮▮▮▮▮" substringToIndex:level]];
         if (!panel.visible) {
             NSRect f = NSScreen.mainScreen.visibleFrame;

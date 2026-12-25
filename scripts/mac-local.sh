@@ -11,6 +11,11 @@ if [ -z "$identity" ]; then
   identity=$ids
 fi
 app=target/release/bundle/macos/VocalType.app
+sh scripts/build-worker.sh
 npm run tauri -- build --bundles app
+helper="$app/Contents/MacOS/vocal-clean"
+cp target/native/vocal-clean "$helper"
+cp target/llama.cpp-1.2.0/LICENSE "$app/Contents/Resources/llama-LICENSE"
+codesign --force --timestamp=none --sign "$identity" "$helper"
 codesign --force --timestamp=none --sign "$identity" "$app"
 codesign --verify --strict "$app"

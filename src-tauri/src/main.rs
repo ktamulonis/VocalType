@@ -1,4 +1,5 @@
 mod audio;
+mod cleanup;
 mod live;
 mod speech;
 use std::{
@@ -42,6 +43,11 @@ struct Status {
     phase: Phase,
     message: &'static str,
     result: String,
+    #[serde(skip)]
+    raw: String,
+    original: bool,
+    cleanup: &'static str,
+    note: &'static str,
     shortcuts: bool,
     preview: bool,
     mic: bool,
@@ -73,6 +79,8 @@ impl Control {
                     return;
                 }
                 s.result.clear();
+                s.raw.clear();
+                s.note = "";
                 s.hold = mode == Mode::Hold;
                 s.phase = Phase::Starting;
                 s.message = "Preparing…";
@@ -130,6 +138,9 @@ fn status(app: tauri::AppHandle, control: State<Control>) -> Status {
         phase: s.phase,
         message: s.message,
         result: s.result.clone(),
+        original: !s.raw.is_empty(),
+        cleanup: s.cleanup,
+        note: s.note,
         shortcuts: s.shortcuts,
         preview: s.preview,
         mic: unsafe { microphone(false) },
@@ -147,6 +158,17 @@ fn action(control: State<Control>, name: String) {
         "access" => {
             unsafe { trusted(true) };
         }
+        "raw" | "light" | "balanced" => {
+            let mut s = control.status.lock().unwrap();
+            if s.phase == Phase::Idle {
+                s.cleanup = match name.as_str() {
+                    "light" => "1.7",
+                    "balanced" => "4",
+                    _ => "",
+                };
+                s.note = "";
+            }
+        }
         "preview" => {
             let mut s = control.status.lock().unwrap();
             if s.phase == Phase::Idle {
@@ -163,7 +185,19 @@ fn action(control: State<Control>, name: String) {
                 s.message = "Select the text and press Command C."
             }
         }
-        "dismiss" => control.status.lock().unwrap().result.clear(),
+        "dismiss" => {
+            let mut s = control.status.lock().unwrap();
+            s.result.clear();
+            s.raw.clear();
+            s.note = "";
+        }
+        "restore" => {
+            let mut s = control.status.lock().unwrap();
+            if !s.raw.is_empty() {
+                s.result = std::mem::take(&mut s.raw);
+                s.note = "Original transcript";
+            }
+        }
         _ => (),
     }
 }
@@ -312,8 +346,45 @@ fn worker(control: Control, rx: mpsc::Receiver<Mode>, path: std::path::PathBuf) 
         s.phase = Phase::Idle;
         s.message = "Ready for dictation.";
     }
-    while let Ok(mode) = rx.recv() {
-        let result = session(mode, &control.status, &ctx);
+    let mut cleaner = cleanup::Cleaner::default();
+    loop {
+        let mode = match rx.recv_timeout(Duration::from_secs(300)) {
+            Ok(mode) => mode,
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                cleaner = cleanup::Cleaner::default();
+                continue;
+            }
+            Err(_) => break,
+        };
+        let profile = control.status.lock().unwrap().cleanup;
+        if profile.is_empty() {
+            cleaner = cleanup::Cleaner::default();
+        }
+        let mut result = session(mode, &control.status, &ctx);
+        if !profile.is_empty()
+            && mode != Mode::Probe
+            && let Ok(raw) = &result
+        {
+            unsafe { indicator(-3) }
+            control.status.lock().unwrap().message = "Cleaning up locally…";
+            let clean = cleaner.clean(path.parent().unwrap(), profile, raw, || {
+                control.status.lock().unwrap().phase == Phase::Cancelled
+            });
+            let mut s = control.status.lock().unwrap();
+            if s.phase != Phase::Cancelled {
+                if let Some((text, backend)) = clean {
+                    s.raw = raw.clone();
+                    s.note = if backend == "metal" {
+                        "Clean · Metal"
+                    } else {
+                        "Clean · CPU"
+                    };
+                    result = Ok(text);
+                } else {
+                    s.note = "Used raw text. Cleanup unavailable or edit rejected.";
+                }
+            }
+        }
         unsafe { indicator(-1) }
         let mut s = control.status.lock().unwrap();
         finish(&mut s, result, |text| {
@@ -331,6 +402,29 @@ fn worker(control: Control, rx: mpsc::Receiver<Mode>, path: std::path::PathBuf) 
     }
 }
 fn main() {
+    // A fixed, non-recording integration test of both bundled runtimes.
+    if std::env::args().nth(1).as_deref() == Some("--check-clean") {
+        let dir = std::path::PathBuf::from(std::env::var_os("HOME").unwrap())
+            .join("Library/Application Support/com.ktamulonis.vocaltype");
+        whisper_rs::install_logging_hooks();
+        let _whisper =
+            speech::load(&dir.join("ggml-base.bin"), false).expect("Whisper model unavailable");
+        let mut cleaner = cleanup::Cleaner::default();
+        for size in ["1.7", "4"] {
+            for _ in 0..2 {
+                let started = Instant::now();
+                let (text, backend) = cleaner
+                    .clean(&dir, size, "I do not approve the $1,250 invoice", || false)
+                    .expect("cleanup failed");
+                assert!(text.contains("not") && text.contains("$1,250"));
+                println!(
+                    "Verified {size}B {backend} with Whisper resident in {} ms",
+                    started.elapsed().as_millis()
+                );
+            }
+        }
+        return;
+    }
     if std::env::args().nth(1).as_deref() == Some("--check-focus") {
         match unsafe { diagnose() } {
             1 => println!("TextEdit destination verified."),
