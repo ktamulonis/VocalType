@@ -10,11 +10,11 @@
 #define GLOBAL "org.freedesktop.portal.GlobalShortcuts"
 static const char *ids[] = {"hold","toggle","cancel"};
 static const char *labels[] = {"Hold to dictate","Start or stop dictation","Cancel dictation"};
-static const char *triggers[] = {"CTRL+ALT+space","CTRL+ALT+d","CTRL+ALT+x"};
+static const char *triggers[] = {"CTRL+LOGO+space","CTRL+ALT+d","CTRL+ALT+x"};
 static GDBusConnection *bus;
 static gchar *request, *session;
 static void (*shortcut)(int,bool);
-static bool bound;
+static bool bound, registered;
 static guint request_timer;
 static GMutex status_lock;
 static char *status_line;
@@ -65,7 +65,10 @@ static void owner_changed(GDBusConnection *c, const gchar *sender, const gchar *
     const gchar *iface, const gchar *name, GVariant *args, gpointer data) {
     const char *service,*old,*current;
     g_variant_get(args,"(&s&s&s)",&service,&old,&current);
-    if(*old) reset_session();
+    if(*old){
+        registered=false;
+        reset_session();
+    }
 }
 static void portal_signal(GDBusConnection *c,const gchar *sender,const gchar *p,
     const gchar *iface,const gchar *name,GVariant *args,gpointer data) {
@@ -157,9 +160,34 @@ static void response(GDBusConnection *c,const gchar *sender,const gchar *p,
     describe("Approve the shortcuts in Plasma. Check behind this window.");
     send_request("BindShortcuts",g_variant_new("(oa(sa{sv})sa{sv})",session,&list,"",&options));
 }
+// GTK may already have contacted a portal on the shared bus. The host
+// registry requires Register to be the first portal call on this peer.
+static GDBusConnection *shortcut_bus(void) {
+    g_autofree char *address=g_dbus_address_get_for_bus_sync(G_BUS_TYPE_SESSION,NULL,NULL);
+    if(!address)return NULL;
+    return g_dbus_connection_new_for_address_sync(address,
+        G_DBUS_CONNECTION_FLAGS_AUTHENTICATION_CLIENT |
+        G_DBUS_CONNECTION_FLAGS_MESSAGE_BUS_CONNECTION,NULL,NULL,NULL);
+}
+static bool register_app(GDBusConnection *connection) {
+    g_autoptr(GError) error=NULL;
+    g_autoptr(GVariant) reply=g_dbus_connection_call_sync(connection,BUS,PATH,
+        "org.freedesktop.host.portal.Registry","Register",
+        g_variant_new("(sa{sv})","com.ktamulonis.vocaltype",NULL),
+        G_VARIANT_TYPE_UNIT,G_DBUS_CALL_FLAGS_NONE,3000,NULL,&error);
+    if(reply)return true;
+    // Older portals infer identity from the desktop launcher.
+    if(g_error_matches(error,G_DBUS_ERROR,G_DBUS_ERROR_UNKNOWN_METHOD) ||
+       g_error_matches(error,G_DBUS_ERROR,G_DBUS_ERROR_UNKNOWN_INTERFACE))return true;
+    g_autofree char *line=g_strdup_printf("VocalType shortcut registration failed: %s",error->message);
+    describe(line);
+    return false;
+}
 void bind_shortcuts(void) {
     if(!bus){describe("No session bus. Start VocalType from Plasma.");return;}
     if(request || session)return;
+    if(!registered)registered=register_app(bus);
+    if(!registered)return;
     describe("Waiting for KDE shortcut approval…");
     GVariantBuilder opts;
     g_variant_builder_init(&opts,G_VARIANT_TYPE_VARDICT);
@@ -170,9 +198,11 @@ void bind_shortcuts(void) {
     send_request("CreateSession",g_variant_new("(a{sv})",&opts));
 }
 static void track_focus(AtspiEvent *event,void *unused) {
-    ++generation;
-    g_clear_object(&focus);
-    if(event->detail1 && event->source) focus=g_object_ref(event->source);
+    // A previous window can report focus loss after the next field gains focus.
+    if(event->detail1 || event->source==focus){
+        ++generation;
+        g_set_object(&focus,(event->detail1 ? event->source : NULL));
+    }
     g_boxed_free(ATSPI_TYPE_EVENT,event);
 }
 void linux_setup(void (*cb)(int,bool)) {
@@ -182,7 +212,7 @@ void linux_setup(void (*cb)(int,bool)) {
         AtspiEventListener *listener=atspi_event_listener_new(track_focus,NULL,NULL);
         listening=atspi_event_listener_register(listener,"object:state-changed:focused",NULL);
     }
-    bus=g_bus_get_sync(G_BUS_TYPE_SESSION,NULL,NULL);
+    bus=shortcut_bus();
     if(!bus)return;
     g_dbus_connection_signal_subscribe(bus,BUS,"org.freedesktop.portal.Request","Response",NULL,NULL,0,response,NULL,NULL);
     g_dbus_connection_signal_subscribe(bus,BUS,GLOBAL,NULL,PATH,NULL,0,portal_signal,NULL,NULL);
@@ -201,7 +231,7 @@ bool copy_result(const char *text) {
 }
 static bool active_window(AtspiAccessible *field){
     AtspiAccessible *node=g_object_ref(field);
-    for(int i=0;node && i<32;i++){
+    for(int i=0;node && i<96;i++){
         AtspiRole role=atspi_accessible_get_role(node,NULL);
         if(role==ATSPI_ROLE_FRAME || role==ATSPI_ROLE_WINDOW){
             atspi_accessible_clear_cache(node);
@@ -224,23 +254,70 @@ static bool allowed_field(const char *proc,const char *classes){
         g_auto(GStrv) tokens=g_strsplit_set(classes," \t\n\r",-1);
         const gchar *const *names=(const gchar *const *)tokens;
         return !g_strv_contains(names,"xterm-helper-textarea") &&
-            (g_strv_contains(names,"inputarea") || g_strv_contains(names,"native-edit-context"));
+            !g_strv_contains(names,"xterm") &&
+            (g_strv_contains(names,"inputarea") || g_strv_contains(names,"native-edit-context") ||
+             g_strv_contains(names,"ProseMirror") || g_strv_contains(names,"monaco-inputbox"));
     }
     return !strcmp(proc,"kate") || !strcmp(proc,"kwrite") || !strcmp(proc,"firefox") ||
         !strcmp(proc,"chrome") || !strcmp(proc,"chromium") || !strcmp(proc,"slack");
+}
+static const char *flatpak_app(const char *cg){
+    const char *app=strrchr(cg,'/');
+    if(!app)return NULL;
+    const char *mapped=NULL;
+    if(g_str_has_prefix(app,"/app-flatpak-com.google.Chrome-"))mapped="chrome";
+    if(g_str_has_prefix(app,"/app-flatpak-org.chromium.Chromium-"))mapped="chromium";
+    if(g_str_has_prefix(app,"/app-flatpak-org.mozilla.firefox-"))mapped="firefox";
+    if(g_str_has_prefix(app,"/app-flatpak-com.visualstudio.code-"))mapped="code";
+    if(g_str_has_prefix(app,"/app-flatpak-com.slack.Slack-"))mapped="slack";
+    return mapped;
+}
+// Firefox exposes contenteditable divs without an explicit textbox role as sections.
+static bool firefox_editor(const char *proc,const char *tag){
+    return !g_strcmp0(proc,"firefox") && !g_strcmp0(tag,"div");
+}
+static bool browser_search_field(const char *proc,const char *tag,const char *type){
+    if(strcmp(proc,"chrome") && strcmp(proc,"chromium") && strcmp(proc,"firefox"))return false;
+    return !g_strcmp0(tag,"textarea") || (!g_strcmp0(tag,"input") &&
+        (!g_strcmp0(type,"search") || !g_strcmp0(type,"text")));
 }
 static bool inspect(AtspiAccessible *field,int *pos,int *length){
     if(!field || field!=focus || !listening)return false;
     atspi_accessible_clear_cache(field);
     AtspiRole role=atspi_accessible_get_role(field,NULL);
-    if(role!=ATSPI_ROLE_TEXT && role!=ATSPI_ROLE_ENTRY)return false;
+    if(role!=ATSPI_ROLE_TEXT && role!=ATSPI_ROLE_ENTRY && role!=ATSPI_ROLE_SECTION && role!=ATSPI_ROLE_COMBO_BOX)return false;
     guint pid=atspi_accessible_get_process_id(field,NULL);
     g_autofree char *path=g_strdup_printf("/proc/%u/comm",pid);
     g_autofree char *proc=NULL;
     if(!g_file_get_contents(path,&proc,NULL,NULL))return false;
     g_strchomp(proc);
+    // Flatpak exports the accessibility peer via a per-app D-Bus proxy.
+    if(!strcmp(proc,"xdg-dbus-proxy")){
+        g_autofree char *cgpath=g_strdup_printf("/proc/%u/cgroup",pid);
+        g_autofree char *cg=NULL;
+        if(!g_file_get_contents(cgpath,&cg,NULL,NULL))return false;
+        const char *mapped=flatpak_app(cg);
+        if(!mapped)return false;
+        g_free(proc);
+        proc=g_strdup(mapped);
+    }
     g_autoptr(GHashTable) attrs=NULL;
-    if(!strcmp(proc,"code"))attrs=atspi_accessible_get_attributes(field,NULL);
+    if(role==ATSPI_ROLE_SECTION || role==ATSPI_ROLE_COMBO_BOX || !strcmp(proc,"code")){
+        attrs=atspi_accessible_get_attributes(field,NULL);
+        // Firefox can return an empty attribute map on first access to a new field.
+        // Refresh only this object. Never substitute a newly focused destination.
+        if(!strcmp(proc,"firefox") && (!attrs || !g_hash_table_lookup(attrs,"tag"))){
+            g_clear_pointer(&attrs,g_hash_table_unref);
+            atspi_accessible_clear_cache(field);
+            attrs=atspi_accessible_get_attributes(field,NULL);
+        }
+    }
+#ifndef VT_HOLD_HELPER
+    if(role==ATSPI_ROLE_SECTION)return false;
+#endif
+    if(role==ATSPI_ROLE_COMBO_BOX && (!attrs || !browser_search_field(proc,
+        g_hash_table_lookup(attrs,"tag"),g_hash_table_lookup(attrs,"text-input-type"))))return false;
+    if(role==ATSPI_ROLE_SECTION && (!attrs || !firefox_editor(proc,g_hash_table_lookup(attrs,"tag"))))return false;
     if(!allowed_field(proc,attrs ? g_hash_table_lookup(attrs,"class") : NULL))return false;
     AtspiStateSet *states=atspi_accessible_get_state_set(field);
     bool ok=states && atspi_state_set_contains(states,ATSPI_STATE_FOCUSED) &&
@@ -252,7 +329,12 @@ static bool inspect(AtspiAccessible *field,int *pos,int *length){
     AtspiEditableText *edit=atspi_accessible_get_editable_text_iface(field);
     AtspiText *text=atspi_accessible_get_text_iface(field);
     g_autoptr(GError) err=NULL;
-    ok=edit && text && atspi_text_get_n_selections(text,&err)==0 && !err;
+    bool supported=edit!=NULL;
+#ifdef VT_HOLD_HELPER
+    supported=supported || !strcmp(proc,"code") || !strcmp(proc,"chrome") ||
+        !strcmp(proc,"chromium") || !strcmp(proc,"slack");
+#endif
+    ok=supported && text && atspi_text_get_n_selections(text,&err)==0 && !err;
     if(ok)*pos=atspi_text_get_caret_offset(text,&err);
     if(ok && !err)*length=atspi_text_get_character_count(text,&err);
     g_clear_object(&text);g_clear_object(&edit);
@@ -265,11 +347,27 @@ bool capture(void) {
     if(inspect(target,&caret,&count) && saved_generation==generation)return true;
     g_clear_object(&target);return false;
 }
+#ifdef VT_HOLD_HELPER
+// Firefox sections report a paragraph index instead of the inline caret.
+// Let Firefox handle the paste at its actual cursor.
+// Never retry a failed direct edit, which might have partially succeeded.
+bool paste_target(void) {
+    int pos=0,length=0;
+    if(!target || target!=focus || saved_generation!=generation)return false;
+    AtspiAccessible *field=g_object_ref(target);
+    AtspiEditableText *edit=atspi_accessible_get_editable_text_iface(field);
+    bool ok=(!edit || atspi_accessible_get_role(field,NULL)==ATSPI_ROLE_SECTION) && inspect(field,&pos,&length) && pos==caret && length==count &&
+        saved_generation==generation && field==focus && field==target;
+    g_clear_object(&edit);
+    g_object_unref(field);
+    return ok;
+}
+#endif
 int commit_text(const char *s) {
     AtspiAccessible *field=g_steal_pointer(&target);
     if(!field)return 13;
     int pos=0,length=0,result=13;
-    if(s && *s && g_utf8_validate(s,-1,NULL) && inspect(field,&pos,&length) &&
+    if(atspi_accessible_get_role(field,NULL)!=ATSPI_ROLE_SECTION && s && *s && g_utf8_validate(s,-1,NULL) && inspect(field,&pos,&length) &&
         pos==caret && length==count && saved_generation==generation && field==focus){
         AtspiEditableText *edit=atspi_accessible_get_editable_text_iface(field);
         if(edit){

@@ -19,6 +19,40 @@ does not expose a writable text range.
 
 ## Install on Fedora KDE
 
+### Fedora 44 KDE dictation kit (experimental)
+
+For hold-to-dictate in Firefox, Chrome, Slack, VS Code, Vim and Codex in
+Konsole, use the **full kit**. The standalone Beta 4 RPM below lacks the
+companion. Use a regular x86-64 Fedora KDE Wayland session with DNF.
+
+If a teammate gave you the archive and checksum, verify the checksum
+through a trusted channel, then run these commands from Downloads.
+Stop if verification fails.
+
+```bash
+sha256sum -c VocalType-Fedora44-KDE-Beta4.tar.gz.sha256 &&
+  tar -xzf VocalType-Fedora44-KDE-Beta4.tar.gz &&
+  bash VocalType-Fedora44-KDE-Beta4/install.sh
+```
+
+To build directly from this checkout, run these commands at the repo root.
+The build downloads and verifies the released RPM and llama.cpp source.
+
+```bash
+sudo dnf install gcc gcc-c++ cmake make pkgconf-pkg-config gtk3-devel at-spi2-core-devel curl tar gzip
+bash scripts/fedora-kit.sh &&
+  tar -xzf target/VocalType-Fedora44-KDE-Beta4.tar.gz -C target &&
+  bash target/VocalType-Fedora44-KDE-Beta4/install.sh
+```
+
+Run the installer as your desktop user. Choose accessibility for the apps
+you use and enable keyboard paste for Chrome, Slack, VS Code or Miro.
+Restart those apps from KDE, launch **VocalType** from Applications and
+approve the KDE prompts. Hold **Ctrl+Meta+Space** in a blank draft and
+release to insert. See [permissions, cleanup modes and removal](packaging/fedora/kit/README.md).
+
+### Standalone Beta 4 RPM
+
 Beta 4 targets **Fedora 44 KDE, x86-64** with DNF. Quit VocalType from
 the tray if upgrading from an earlier RPM. The same steps work for a fresh install.
 

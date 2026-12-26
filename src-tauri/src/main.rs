@@ -445,6 +445,8 @@ fn worker(control: Control, rx: mpsc::Receiver<Mode>, path: std::path::PathBuf) 
             };
         }
     }
+    #[cfg(target_os = "linux")]
+    linux::on_main(linux::ready);
     let mut cleaner = cleanup::Cleaner::default();
     loop {
         let mode = match rx.recv_timeout(Duration::from_secs(300)) {

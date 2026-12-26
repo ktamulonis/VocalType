@@ -30,6 +30,17 @@ There must be no insertion if the destination changes. See the
 
 ## KDE shortcut troubleshooting
 
+Source builds after Beta 4 request shortcuts automatically when Whisper
+is ready. Approve the Plasma prompt if shown. Use **Set up KDE shortcuts**
+to retry after cancellation or a portal restart. The app registers its
+desktop ID on a dedicated D-Bus connection before creating a session.
+The desktop file must be installed as `com.ktamulonis.vocaltype.desktop`.
+
+If Beta 4 reports `CreateSession` with `NotAllowed`, quit from the tray
+and reopen VocalType from the KDE Applications menu. A custom systemd
+service name can prevent the portal from identifying the app. For a
+manual test use `systemd-run --user --collect --unit=app-com.ktamulonis.vocaltype /usr/bin/vocal-type`.
+
 Beta 4 shows the shortcut descriptions returned by Plasma, including
 changes to assignments. Check System Settings → Keyboard → Shortcuts for
 missing bindings. If the button shows a portal error, run the following
@@ -165,3 +176,108 @@ through AT-SPI with NO_AT_BRIDGE=1 on the client. The test uses a dedicated
 fixture allowlist. Run `bash scripts/fedora-field-test.sh` in a disposable
 session with Xvfb. Physical microphone, Plasma shortcuts, native Wayland
 editors and performance on the Intel laptop still require field testing.
+
+## Optional Beta 4 hold helper for KDE
+
+This local companion runs alongside the released Beta 4 RPM. Do not run it
+alongside a build that already requests shortcuts automatically. The two
+processes would compete for the same bindings. The main Beta 4 window
+cannot report the helper's shortcut state. Leave its setup button alone.
+
+With the Fedora development dependencies above, Python 3, PyGObject and
+GTK 3 installed, build the helper as your normal user from the checkout.
+
+```bash
+dir="$HOME/.local/lib/vocaltype-hold"
+mkdir -p "$dir"
+gcc -Wall -shared -fPIC src-tauri/linux.c -o "$dir/libvocalkeys.so" $(pkg-config --cflags --libs gtk+-3.0 atspi-2)
+install -m644 packaging/fedora/vocaltype-hold.py "$dir/"
+install -m755 packaging/fedora/vocaltype-hold-launch "$dir/"
+python3 packaging/fedora/test-hold.py
+"$dir/vocaltype-hold-launch"
+```
+
+Approve Plasma's request. If Hold is unassigned, open System Settings →
+Keyboard → Shortcuts → VocalType and assign Ctrl+Meta+Space. Wait for the
+Listening notification before speaking. Release to transcribe. Each hold
+starts Beta 4's raw draft engine and loads Whisper again. The helper uses
+the saved language. Notifications depend on KDE notification settings.
+
+For Codex, use the active Konsole tab with a normal Codex prompt
+focused. Keep it focused until transcription finishes. The helper checks
+the active window, session and foreground process before sending one
+printable line without Enter. It cannot detect Codex menus or a cursor
+move within the same session. Konsole may restrict D-Bus input. Always
+review the draft. Other terminals use the review dialog. Supported GUI
+editors use the existing AT-SPI caret checks. Closing the main window
+hides VocalType. Quit from the tray to stop both processes.
+
+### Automatic insertion in Konsole with restricted D-Bus access
+
+Keep Konsole's security-sensitive D-Bus API disabled. With tmux installed,
+install the optional wrapper with
+`install -Dm755 packaging/fedora/vocaltype-prompt ~/.local/bin/vocaltype-prompt`.
+Exit Codex and run `vocaltype-prompt resume --last` in Konsole.
+The wrapper uses a separate tmux server with a single Codex pane. The hold
+helper verifies the active terminal, tmux client and foreground Codex pane
+again before pasting. It sends no Enter. Keep the draft focused and review
+it before submission. To return to ordinary Codex, exit and use `codex`.
+
+For automatic integration in interactive Konsole Bash shells, install
+`packaging/fedora/vocaltype-codex.bash` in `~/.bashrc.d/` if your Bash
+startup sources that directory. Open a new Konsole window.
+Plain `codex`, `codex resume` and `codex fork` use a separate tmux
+server per invocation with the status bar and prefix disabled. Keep
+VocalType running from the helper launcher. Use `command codex` to bypass
+the wrapper. Existing sessions and noninteractive scripts are unchanged.
+
+### Terminal Vim
+
+Install the optional plugin with
+`install -Dm644 packaging/fedora/vocaltype.vim ~/.vim/plugin/vocaltype.vim`
+and start a fresh terminal Vim in Konsole. Enter Insert mode in an ordinary
+writable buffer. The helper checks the tab, process, buffer, change counter
+and cursor before inserting literal text. It falls back to review if the
+target changes or Insert mode ends. This requires Vim channels, timers,
+Unix sockets and XDG_RUNTIME_DIR. Run `python3 packaging/fedora/test-vim.py`
+with pexpect installed to test against a disposable file.
+
+A new, named file that has never been saved and is still empty also
+accepts its first dictation in Normal mode. The plugin inserts literal text
+and enters Insert mode for the next phrase. For existing files, press
+`i` first. Restart Vim after updating the plugin.
+
+### Share the Beta 4 Fedora kit
+
+From the checkout root, run `bash scripts/fedora-kit.sh` (or pass the local Beta 4 RPM as the first argument)
+on Fedora 44 with the native development headers listed above. The script
+downloads the RPM if needed, checks the published digest and compiles the helper from this checkout.
+Distribute both files named `target/VocalType-Fedora44-KDE-Beta4.tar.gz*`.
+The kit uses the existing release engine. Do not substitute a newly built
+engine that also requests shortcuts automatically. Follow the
+[setup and permissions guide](../packaging/fedora/kit/README.md).
+
+On a Fedora test host with the Beta 4 RPM and tmux installed, run
+`bash packaging/fedora/test-kit.sh` after building to verify the archive
+and exercise per-user setup and removal in a temporary home.
+
+To run helper tests, use `python3 packaging/fedora/test-hold.py`,
+`python3 packaging/fedora/test-vim.py` and `python3 -B packaging/fedora/test-paste.py`.
+The paste test mocks the keyboard portal. Test the actual session using
+disposable drafts before sharing this experimental build more widely.
+
+### Shortcut cleanup on Fedora
+
+Open **VocalType Shortcut Mode** from Applications to test text or choose
+Raw, 1.7B or 4B for subsequent shortcut recordings. Settings are per user
+and separate from the Beta 4 preview selector. The installer defaults to
+Raw on a fresh profile. Only the selected cleanup weights are downloaded.
+The shortcut companion reads its mode at the start of each recording,
+checks the model digest and uses the packaged AVX2 worker only when
+`vocal-type --cpu` selects AVX2. The generic CPU worker is the fallback.
+Failed or rejected cleanup retains the raw transcript. The mode picker
+can also test a typed phrase without changing the selected mode.
+
+Building the kit requires CMake and the C++ toolchain in addition to the
+GTK development headers. The first build downloads the pinned llama.cpp
+source. Run `python3 -B packaging/fedora/test-cleanup.py` for offline tests.

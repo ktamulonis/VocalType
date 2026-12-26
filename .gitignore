@@ -6,3 +6,5 @@ dist/
 *.wav
 .DS_Store
 src-tauri/gen/
+
+__pycache__/

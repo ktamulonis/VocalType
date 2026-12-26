@@ -1,0 +1,11 @@
+#!/usr/bin/bash
+# Beta 4 only. Keep the helper lifetime tied to the desktop app.
+set -eu
+dir=$(dirname "$0")
+exec 9>"${XDG_RUNTIME_DIR}/vocaltype-hold.lock"
+flock -n 9 || exit 0
+if [[ -f "$dir/keyboard-paste" ]]; then export VOCALTYPE_KEYBOARD_PASTE=1; fi
+/usr/bin/python3 "$dir/vocaltype-hold.py" &
+helper=$!
+trap 'kill "$helper" 2>/dev/null || true' EXIT
+WEBKIT_A11Y_BUS_ADDRESS=unix:path=/dev/null /usr/bin/vocal-type
