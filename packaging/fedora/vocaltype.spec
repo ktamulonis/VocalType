@@ -25,7 +25,9 @@ done
 install -Dm755 target/native/vocal-clean %{buildroot}%{_libexecdir}/vocaltype/vocal-clean
 install -Dm755 packaging/fedora/vocaltype-codex %{buildroot}%{_bindir}/vocaltype-codex
 install -Dm755 packaging/fedora/codex-editor %{buildroot}%{_libexecdir}/vocaltype/codex-editor
-install -Dm755 packaging/fedora/vocaltype-model %{buildroot}%{_bindir}/vocaltype-model
+install -Dm755 packaging/fedora/vocal %{buildroot}%{_bindir}/vocal
+install -Dm755 packaging/fedora/vocaltype-model %{buildroot}%{_bindir}/vocal
+%{_bindir}/vocaltype-model
 install -Dm644 models/cleanup.tsv %{buildroot}%{_datadir}/vocaltype/cleanup.tsv
 install -Dm644 packaging/fedora/com.ktamulonis.vocaltype.desktop %{buildroot}%{_datadir}/applications/com.ktamulonis.vocaltype.desktop
 install -Dm644 src-tauri/icons/icon.png %{buildroot}%{_datadir}/icons/hicolor/512x512/apps/com.ktamulonis.vocaltype.png
@@ -36,6 +38,7 @@ install -Dm644 packaging/fedora/LICENSE.whisper %{buildroot}%{_datadir}/licenses
 
 %files
 %{_bindir}/vocal-type
+%{_bindir}/vocal
 %{_bindir}/vocaltype-model
 %{_bindir}/vocaltype-codex
 %{_libexecdir}/vocaltype

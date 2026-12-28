@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+app="${VOCALTYPE_APP:-$HOME/Applications/VocalType.app}"
+exec /usr/bin/open "$app" "$@"

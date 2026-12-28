@@ -7,3 +7,5 @@ Icon=com.ktamulonis.vocaltype
 Terminal=false
 Categories=Utility;Accessibility;
 StartupNotify=true
+
+X-GNOME-Autostart-enabled=true

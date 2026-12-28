@@ -12,8 +12,7 @@ cd ~/Downloads
 sha256sum --check SHA256SUMS && sudo dnf install ./vocaltype-0.1.0-0.4.beta4.fc44.x86_64.rpm
 ```
 
-Use the same command to upgrade from a previous RPM. Stop if verification fails. Launch VocalType from the Applications menu or
-run `vocal-type` as your normal user. Click **Download Whisper Base** (148 MB).
+Use the same command to upgrade from a previous RPM. Stop if verification fails. VocalType starts at login. Launch it from Applications or type `vocal` in a terminal. To disable login startup, remove VocalType from Plasma System Settings → Autostart. Click **Download Whisper Base** (148 MB).
 Use **Record a preview** first. Speak and stop within 30 seconds. If the
 input fails, check the default recording device in Plasma audio settings.
 Copy replaces the clipboard only when clicked. Closing the window hides it.

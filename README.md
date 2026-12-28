@@ -69,7 +69,7 @@ If you previously used a user-local build, quit it and check for
 [launcher overrides](docs/fedora.md#upgrading-a-user-install). Select
 **English** for English-only dictation to skip language detection.
 
-1. Open VocalType from Applications or run `vocal-type` as your normal user.
+1. Open VocalType from Applications or run `vocal` in a terminal. The Fedora package installs a `vocal` command and enables launch at login. To stop automatic startup, remove VocalType from System Settings → Autostart.
 2. Choose **Download Whisper Base** (148 MB) if needed. Use **Record a preview** and stop within 30 seconds.
 3. Choose **Set up KDE shortcuts** and approve the bindings in Plasma. The requested defaults are Ctrl+Alt+D to toggle, Ctrl+Alt+Space to hold and Ctrl+Alt+X to cancel.
 4. Try dictating into a blank Kate document with nothing selected. Keep the cursor there until insertion finishes.
@@ -151,6 +151,22 @@ Optional cleanup models are separate. Run `sh scripts/models.sh 1.7` for
 the smaller model, `sh scripts/models.sh 4` for the larger one, or
 `sh scripts/models.sh` for both (about 3.6 GB). Raw mode needs only Whisper.
 For development use `npm run tauri dev`.
+
+### Start VocalType automatically on Mac
+
+After installing or building the app in `~/Applications/VocalType.app`, run:
+
+```sh
+sh packaging/macos/install-launch-agent.sh
+```
+
+This adds a per-user login item and installs `~/.local/bin/vocal`. Ensure
+`$HOME/.local/bin` is on your shell PATH, then type `vocal` in Terminal.
+Use `VOCALTYPE_APP=/absolute/path/VocalType.app vocal` for another app
+location. To disable automatic startup, run
+`launchctl bootout gui/$(id -u) "$HOME/Library/LaunchAgents/com.ktamulonis.vocaltype.plist"`
+and remove that plist. Keep the app at the same path so login startup can
+find it.
 
 ### First recording and permissions
 
